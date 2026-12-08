@@ -13,6 +13,7 @@ import LoginAdmin from "../components/LoginAdmin.jsx";
  *     seluruh data semua formulir (satu baris per kertas kerja).
  *   - Per kecamatan / kelurahan objek pajak: semua formulir atau satu formulir.
  *   - Per petugas: data di kertas kerja yang timnya memuat petugas itu.
+ *   - PBB untuk input EPBB: satu kelurahan, satu baris per NOP - Excel & PDF.
  *   - Laporan SPJ: satu baris per kertas kerja (tanggal, nomor, status, petugas,
  *     wilayah & RT/RW objek), mentah atau per wilayah - CSV & Excel saja.
  * Unduhannya sama dengan tombol ekspor di halaman kertas kerja & bank formulir.
@@ -194,6 +195,103 @@ function PanelWilayah({ unduhKe }) {
       </div>
 
       <TombolUnduh disabled={!siap} onUnduh={(jenis) => unduhKe(api.unduhWilayah(pilihan, jenis))} />
+    </Panel>
+  );
+}
+
+/**
+ * Daftar PBB untuk input EPBB (server/src/eksporEpbb.js): satu kelurahan objek
+ * pajak, satu baris per NOP dengan kolom tetap gaya SPOP. Excel untuk diolah,
+ * PDF untuk dicetak dan dicentang saat diinput ke EPBB.
+ */
+function PanelEpbb({ unduhKe }) {
+  const toast = useToast();
+  const [wilayah, setWilayah] = useState([]);
+  const [kecKode, setKecKode] = useState(null);
+  const [kelKode, setKelKode] = useState(null);
+  const [ringkas, setRingkas] = useState(null);
+  const [memuat, setMemuat] = useState(false);
+  const [sibuk, setSibuk] = useState(""); // "" | "xlsx" | "pdf"
+
+  useEffect(() => {
+    api.getWilayah().then(setWilayah).catch((e) => toast(e.message, true));
+  }, [toast]);
+
+  useEffect(() => {
+    setRingkas(null);
+    if (!kecKode || !kelKode) return undefined;
+    let batal = false;
+    setMemuat(true);
+    api
+      .ringkasEpbb(kecKode, kelKode)
+      .then((r) => !batal && setRingkas(r))
+      .catch((e) => !batal && toast(e.message, true))
+      .finally(() => !batal && setMemuat(false));
+    return () => {
+      batal = true;
+    };
+  }, [kecKode, kelKode, toast]);
+
+  const kec = wilayah.find((k) => k.kode === kecKode) || null;
+  const kel = kec?.kelurahan.find((l) => l.kode === kelKode) || null;
+  const siap = Boolean(ringkas) && !memuat && ringkas.objek > 0;
+
+  const unduh = (jenis) => async () => {
+    setSibuk(jenis);
+    try {
+      await unduhKe(api.unduhEpbb(kecKode, kelKode, jenis));
+    } finally {
+      setSibuk("");
+    }
+  };
+
+  return (
+    <Panel
+      title="PBB untuk input EPBB"
+      sub="Satu kelurahan objek pajak, satu baris per NOP: nama & NIK wajib pajak, alamat, letak objek, RT/RW, luas tanah & bangunan. Urut NOP."
+    >
+      <div className="fk-ekspor-isian">
+        <span className="fk-q-name">Kecamatan</span>
+        <CustomSelect
+          value={kec?.nama || ""}
+          options={wilayah.map((k) => k.nama)}
+          placeholder="Pilih kecamatan"
+          title="Pilih kecamatan"
+          onChange={(nama) => {
+            setKecKode(wilayah.find((k) => k.nama === nama)?.kode ?? null);
+            setKelKode(null);
+          }}
+        />
+
+        <span className="fk-q-name">Kelurahan</span>
+        <CustomSelect
+          value={kel?.nama || ""}
+          options={kec?.kelurahan.map((l) => l.nama) || []}
+          placeholder="Pilih kelurahan"
+          title="Pilih kelurahan"
+          disabled={!kec}
+          onChange={(nama) => setKelKode(kec?.kelurahan.find((l) => l.nama === nama)?.kode ?? null)}
+        />
+
+        {ringkas && (
+          <span className="fk-hint-kecil">
+            {ringkas.objek === 0
+              ? "Belum ada data PBB dengan objek pajak di kelurahan ini."
+              : `${formatAngka(ringkas.objek)} objek PBB.`}
+            {ringkas.tanpaNop > 0 && ` ${formatAngka(ringkas.tanpaNop)} belum ada NOP (ditaruh di akhir daftar).`}
+            {ringkas.nopGanda > 0 && ` ${formatAngka(ringkas.nopGanda)} baris dengan NOP ganda - cek kolom Keterangan.`}
+          </span>
+        )}
+      </div>
+
+      <div className="fk-ekspor-aksi">
+        <button type="button" className="fk-btn" onClick={unduh("xlsx")} disabled={!siap || !!sibuk}>
+          {sibuk === "xlsx" ? "Menyiapkan..." : "Unduh Excel"}
+        </button>
+        <button type="button" className="fk-btn-ghost" onClick={unduh("pdf")} disabled={!siap || !!sibuk}>
+          {sibuk === "pdf" ? "Menyiapkan..." : "Unduh PDF"}
+        </button>
+      </div>
     </Panel>
   );
 }
@@ -692,6 +790,8 @@ export default function EksporPage({ admin, onAuthChanged }) {
         title="Ekspor Data"
         sub="Unduh Data Sebagai Excel atau CSV, atau Sebagai Titik GeoJSON/KML Untuk QGIS & ArcGIS: Per Kertas Kerja, Per Formulir, Per Kecamatan/Kelurahan, Per Petugas, atau Laporan SPJ."
       />
+
+      <PanelEpbb unduhKe={unduhKe} />
 
       <Panel title="Per kertas kerja" sub="Satu kertas kerja — seluruh formulir atau satu formulir saja.">
         <div className="fk-ekspor-isian">

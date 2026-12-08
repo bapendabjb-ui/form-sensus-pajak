@@ -542,6 +542,19 @@ export const unduhWilayah = (pilihan, jenis = "xlsx") =>
   unduhBerkas(`/ekspor/wilayah${akhiran(jenis)}?${queryWilayah(pilihan)}`, `wilayah.${jenisSah(jenis)}`);
 
 /**
+ * Sebelum unduh daftar PBB untuk input EPBB (satu kelurahan objek pajak):
+ * { objek, tanpaNop, nopGanda }. Khusus admin.
+ */
+export const ringkasEpbb = (kecamatan, kelurahan) =>
+  request(`/ekspor/epbb/ringkas?${queryWilayah({ kecamatan, kelurahan })}`);
+
+/** Unduh daftar PBB satu kelurahan untuk input EPBB. `jenis`: "xlsx" | "pdf". */
+export const unduhEpbb = (kecamatan, kelurahan, jenis = "xlsx") => {
+  const j = jenis === "pdf" ? "pdf" : "xlsx";
+  return unduhBerkas(`/ekspor/epbb/${j}?${queryWilayah({ kecamatan, kelurahan })}`, `pbb-epbb.${j}`);
+};
+
+/**
  * ?kecamatan=&kelurahan=&rw=&rt= untuk laporan SPJ per wilayah - kode SISMIOP
  * dan RT/RW 3 digit; semuanya boleh kosong (= semua), tetapi bertingkat.
  */

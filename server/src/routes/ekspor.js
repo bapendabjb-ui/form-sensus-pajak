@@ -18,7 +18,8 @@ const config = require("../config");
 const { requireAdmin } = require("../auth");
 const { wrap, badRequest, notFound, parseId } = require("../http");
 const { includePertanyaan } = require("../bentuk");
-const { susunTabel, baseUrlEkspor, namaBerkas, rutekanEkspor } = require("../ekspor");
+const { susunTabel, baseUrlEkspor, namaBerkas, rutekanEkspor, kirimXlsx } = require("../ekspor");
+const { susunObjekEpbb, ringkasEpbb, tabelEpbb, kePdf } = require("../eksporEpbb");
 const { muatEntriEkspor } = require("../muatEkspor");
 const { pencariPersilEkspor, pencariWilayahPersil } = require("../persil");
 const { pertanyaanObjek, bacaPilihanWilayah, saringWilayah } = require("../eksporWilayah");
@@ -464,6 +465,70 @@ rutekanEkspor(router, "/spj/formulir", requireAdmin, dataEksporSpjFormulir, JENI
 
 /** GET /api/ekspor/spj/wilayah[/xlsx]?kecamatan=&kelurahan=&rw=&rt= */
 rutekanEkspor(router, "/spj/wilayah", requireAdmin, dataEksporSpjWilayah, JENIS_SPJ);
+
+/* ---------- daftar PBB untuk input EPBB ---------- */
+
+/*
+ * Satu baris per data formulir PBB (yang punya pertanyaan NOP) di satu
+ * kelurahan objek pajak, kolom tetap gaya SPOP (src/eksporEpbb.js). Excel
+ * untuk diolah / disalin, PDF untuk dicetak dan dicentang saat diinput.
+ */
+
+/** Daftar objek PBB satu kelurahan: { pilihan, daftar }. */
+async function muatEpbb(req) {
+  const { pilihan, saring } = await muatSaringan(req);
+  if (!pilihan.kelurahan) throw badRequest("Pilih kelurahan.");
+  const entri = saring.kkIds.length ? await muatEntriEkspor({ kertasKerjaId: { in: saring.kkIds } }) : [];
+  const formulir = entri.length
+    ? await prisma.formulir.findMany({
+        where: { id: { in: [...new Set(entri.map((e) => e.formulirId))] } },
+        orderBy: [{ urutan: "asc" }, { id: "asc" }],
+        include: includePertanyaan,
+      })
+    : [];
+  return { pilihan, daftar: susunObjekEpbb(entri, formulir, { ikut: saring.ikut }) };
+}
+
+const namaBerkasEpbb = ({ kecamatan, kelurahan }) =>
+  ["pbb-epbb", namaBerkas(kecamatan.nama), namaBerkas(kelurahan.nama)].join("-");
+
+/** GET /api/ekspor/epbb/ringkas?kecamatan=&kelurahan= -> { objek, tanpaNop, nopGanda } */
+router.get(
+  "/epbb/ringkas",
+  requireAdmin,
+  wrap(async (req, res) => res.json(ringkasEpbb((await muatEpbb(req)).daftar)))
+);
+
+/** GET /api/ekspor/epbb/xlsx?kecamatan=&kelurahan= */
+router.get(
+  "/epbb/xlsx",
+  requireAdmin,
+  wrap(async (req, res) => {
+    const { pilihan, daftar } = await muatEpbb(req);
+    await kirimXlsx(res, {
+      nama: namaBerkasEpbb(pilihan),
+      sheet: `PBB ${pilihan.kelurahan.nama}`,
+      tabel: tabelEpbb(daftar, { timezone: config.timezone }),
+    });
+  })
+);
+
+/** GET /api/ekspor/epbb/pdf?kecamatan=&kelurahan= */
+router.get(
+  "/epbb/pdf",
+  requireAdmin,
+  wrap(async (req, res) => {
+    const { pilihan, daftar } = await muatEpbb(req);
+    const pdf = await kePdf(daftar, {
+      kecamatan: pilihan.kecamatan.nama,
+      kelurahan: pilihan.kelurahan.nama,
+      timezone: config.timezone,
+    });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${namaBerkasEpbb(pilihan)}.pdf"`);
+    res.send(pdf);
+  })
+);
 
 module.exports = router;
 
