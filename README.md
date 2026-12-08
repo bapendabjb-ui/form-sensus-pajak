@@ -1657,7 +1657,7 @@ label "Nama …"); NIK, NPWP, telepon; status wajib pajak (pilihan berlabel "Sta
 `pertanyaanObjek`); luas (tipe Luas, atau angka berlabel "Luas tanah/bumi" & "Luas bangunan"). Data
 wajib pajak yang tidak ada di formulir PBB diambil dari formulir lain di kertas kerja yang sama
 (mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. PDF-nya mengelompokkan kolom jadi
-**SUBJEK PAJAK** (nama, NIK / NPWP, status, telepon, alamat) dan **OBJEK PAJAK** (letak, RT/RW, luas),
+**SUBJEK PAJAK** (nama, NIK / NPWP, status, telepon, alamat, RT/RW) dan **OBJEK PAJAK** (letak, RT/RW, luas),
 ditutup nomor kertas kerja dan kolom *Input*.
 
 Kolom *Status EPBB* membandingkan isian bersumber **Isi dari EPBB** di formulir PBB lewat penanda

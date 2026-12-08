@@ -396,12 +396,11 @@ function tabelEpbb(daftar, { timezone }) {
 
 const rtRw = ({ rt, rw }) => (rt || rw ? `${rt || "-"}/${rw || "-"}` : "");
 
-/** "JL. MAWAR NO. 5, RT 001/RW 002, Kel. Palam" untuk PDF. */
+/** "JL. MAWAR NO. 5, Kel. Palam" untuk PDF - RT/RW di kolomnya sendiri. */
 function alamatWpRingkas(o) {
   const w = o.wilayahWp || {};
   return [
     o.alamatWp,
-    (o.rtrwWp.rt || o.rtrwWp.rw) && `RT/RW ${rtRw(o.rtrwWp)}`,
     w.kelurahan && `Kel. ${w.kelurahan}`,
     w.kabupaten && !/banjarbaru/i.test(w.kabupaten) && w.kabupaten,
   ]
@@ -420,7 +419,7 @@ const OBJEK = "OBJEK PAJAK";
 const KOLOM_PDF = [
   { judul: "No", lebar: 20, rata: "center", isi: (o, i) => String(i + 1) },
   { judul: "NOP", lebar: 94, isi: (o) => formatNop(o.nop) || "-" },
-  { grup: SUBJEK, judul: "Nama", lebar: 92, isi: (o) => o.nama },
+  { grup: SUBJEK, judul: "Nama", lebar: 88, isi: (o) => o.nama },
   {
     grup: SUBJEK,
     judul: "NIK / NPWP",
@@ -429,8 +428,9 @@ const KOLOM_PDF = [
   },
   { grup: SUBJEK, judul: "Status", lebar: 46, isi: (o) => o.statusWp },
   { grup: SUBJEK, judul: "No. Telepon", lebar: 62, isi: (o) => o.telepon },
-  { grup: SUBJEK, judul: "Alamat", lebar: 112, isi: alamatWpRingkas },
-  { grup: OBJEK, judul: "Letak", lebar: 92, isi: (o) => o.letakOp },
+  { grup: SUBJEK, judul: "Alamat", lebar: 88, isi: alamatWpRingkas },
+  { grup: SUBJEK, judul: "RT/RW", lebar: 36, rata: "center", isi: (o) => rtRw(o.rtrwWp) },
+  { grup: OBJEK, judul: "Letak", lebar: 84, isi: (o) => o.letakOp },
   { grup: OBJEK, judul: "RT/RW", lebar: 36, rata: "center", isi: (o) => rtRw(o.rtrwOp) },
   { grup: OBJEK, judul: "L. Tanah (m²)", lebar: 40, rata: "right", isi: (o) => groupNum(o.luasTanah ?? "") },
   { grup: OBJEK, judul: "L. Bgn (m²)", lebar: 40, rata: "right", isi: (o) => groupNum(o.luasBangunan ?? "") },
