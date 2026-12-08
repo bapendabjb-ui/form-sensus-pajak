@@ -3,7 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { peranPertanyaan, susunObjekEpbb, perluUpdate, ringkasEpbb, tabelEpbb, kePdf } = require("../src/eksporEpbb");
+const ExcelJS = require("exceljs");
+const { peranPertanyaan, susunObjekEpbb, perluUpdate, ringkasEpbb, kePdf, keXlsx } = require("../src/eksporEpbb");
 
 const q = (id, tipe, label = "", isiEpbb = "") => ({ id, tipe, label, isiEpbb });
 
@@ -113,16 +114,66 @@ test("susunObjekEpbb menandai NOP ganda dan menghormati saringan", () => {
   assert.equal(sebagian.length, 2);
 });
 
-test("tabelEpbb: NOP terformat, RT/RW tetap teks, luas angka", () => {
-  const { header, baris } = tabelEpbb(susunObjekEpbb(contoh(), [identitas, pbb]), { timezone: "Asia/Makassar" });
-  const kol = (nama) => header.indexOf(nama);
-  const budi = baris[1];
-  assert.equal(budi[kol("NOP")].teks, "63.72.020.001.002-0012.0");
-  assert.equal(budi[kol("RT OP")].teks, "001");
-  assert.equal(budi[kol("RT OP")].angka, undefined);
-  assert.equal(budi[kol("Luas Tanah (m²)")].angka, 200);
-  assert.equal(budi[kol("Tanggal Sensus")].teks, "01/12/2026");
-  assert.equal(baris[2][kol("NOP")].teks, "");
+/** Baca balik Excel keXlsx -> { ws, judul: [baris 9, baris 10], baris(i) = nilai sel data ke-i }. */
+async function bacaXlsx(buffer) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const ws = wb.worksheets[0];
+  const nilai = (r) => ws.getRow(r).values.slice(1);
+  return { ws, judul: [nilai(9), nilai(10)], baris: (i) => nilai(11 + i) };
+}
+
+test("keXlsx: susunan sama dengan PDF - judul, kelompok kolom, isi sel", async () => {
+  const daftar = susunObjekEpbb(contoh(), [identitas, pbb]);
+  const opsi = { kecamatan: "Cempaka", kelurahan: "Palam", timezone: "Asia/Makassar", dicetak: new Date(Date.UTC(2026, 11, 8)) };
+  const { ws, judul, baris } = await bacaXlsx(await keXlsx(daftar, opsi));
+
+  assert.equal(ws.name, "PBB Palam");
+  assert.equal(ws.getCell("A1").value, "DAFTAR OBJEK PAJAK PBB-P2 HASIL SENSUS PAJAK");
+  assert.equal(ws.getCell("C3").value, ": Palam");
+  assert.equal(ws.getCell("C6").value, ": 3 (1 belum ada NOP)");
+  assert.equal(ws.getCell("C7").value, ": 08/12/2026");
+
+  // Baris 9: kelompok SUBJEK / OBJEK PAJAK, baris 10: judul kolom (kolom tanpa kelompok digabung dua baris).
+  assert.equal(judul[0].filter(Boolean).includes("SUBJEK PAJAK"), true);
+  assert.equal(judul[0].filter(Boolean).includes("OBJEK PAJAK"), true);
+  assert.deepEqual(judul[1].slice(2, 12), [
+    "Nama",
+    "NIK / NPWP",
+    "Status",
+    "No. Telepon",
+    "Alamat",
+    "RT/RW",
+    "Letak",
+    "RT/RW",
+    "L. Tanah (m²)",
+    "L. Bgn (m²)",
+  ]);
+  assert.equal(ws.getCell("A9").value, "No");
+  assert.equal(ws.getCell("A10").isMerged, true);
+  assert.equal(ws.getCell("M9").value, "Kertas Kerja");
+  assert.equal(ws.getCell("N9").value, "Input");
+
+  const budi = baris(1);
+  assert.equal(budi[0], 2);
+  assert.equal(budi[1], "63.72.020.001.002-0012.0");
+  assert.equal(budi[2], "Budi");
+  assert.equal(budi[3], "6372010101010001");
+  assert.equal(budi[6], "Jl. Mawar 5");
+  assert.equal(budi[9], "001/002", "RT/RW tetap teks");
+  assert.equal(budi[10], 200, "luas berupa angka");
+  assert.equal(budi[11], 72);
+  assert.equal(budi[12], "00002");
+  assert.equal(baris(2)[1], "-", "tanpa NOP seperti di PDF");
+  assert.equal(ws.pageSetup.orientation, "landscape");
+  assert.equal(ws.pageSetup.printTitlesRow, "9:10");
+
+  const berubah = await bacaXlsx(await keXlsx(daftar, { ...opsi, hanyaBerubah: true }));
+  assert.equal(berubah.ws.name, "PBB berubah Palam");
+  assert.equal(berubah.ws.getCell("A1").value, "DAFTAR OBJEK PAJAK PBB-P2 YANG BERUBAH - HASIL SENSUS PAJAK");
+
+  const kosong = await bacaXlsx(await keXlsx([], opsi));
+  assert.equal(kosong.ws.getCell("A11").value, "Belum ada data PBB di kelurahan ini.");
 });
 
 test("kePdf menghasilkan PDF, juga untuk kelurahan tanpa data", async () => {
@@ -194,14 +245,9 @@ test("status EPBB dari penanda Data EPBB: sama, berubah, belum dibandingkan, bar
   );
   assert.equal(ringkasEpbb(daftar).perluUpdate, 3);
   assert.equal(ringkasEpbb(daftar).sama, 1);
-
-  const { header, baris } = tabelEpbb(daftar, { timezone: "Asia/Makassar" });
-  assert.equal(baris[0][header.indexOf("Status EPBB")].teks, "Sama dengan EPBB");
-  assert.equal(baris[1][header.indexOf("Status EPBB")].teks, "Berubah: Nama WP, RT/RW OP");
-  assert.equal(header.includes("Keterangan"), false);
 });
 
-test("Status Wajib Pajak (pilihan) ikut sebagai data subjek pajak", () => {
+test("Status Wajib Pajak (pilihan) ikut sebagai data subjek pajak", async () => {
   assert.equal(peranPertanyaan(q(1, "dropdown", "Status Wajib Pajak")), "statusWp");
   assert.equal(peranPertanyaan(q(1, "radio", "Status Kepemilikan")), "statusWp");
   assert.equal(peranPertanyaan(q(1, "dropdown", "Status Bangunan")), null);
@@ -211,6 +257,6 @@ test("Status Wajib Pajak (pilihan) ikut sebagai data subjek pajak", () => {
   data[0].jawaban.push({ pertanyaanId: 14, nilai: "Pemilik" });
   const daftar = susunObjekEpbb(data, [identitasStatus, pbb]);
   assert.equal(daftar.find((o) => o.nama === "Budi").statusWp, "Pemilik");
-  const { header, baris } = tabelEpbb(daftar, { timezone: "Asia/Makassar" });
-  assert.equal(baris[1][header.indexOf("Status Wajib Pajak")].teks, "Pemilik");
+  const { baris } = await bacaXlsx(await keXlsx(daftar, { kecamatan: "Cempaka", kelurahan: "Palam", timezone: "Asia/Makassar" }));
+  assert.equal(baris(1)[4], "Pemilik");
 });

@@ -1647,8 +1647,8 @@ kecamatan. Kode yang tidak dikenal → **400**.
 | `GET`  | `/ekspor/spj/formulir`     | CSV laporan SPJ mentah dengan seluruh isian formulir di kanannya (`/xlsx` untuk Excel) |
 | `GET`  | `/ekspor/spj/wilayah/xlsx` | Idem, Excel (.xlsx)                                                 |
 | `GET`  | `/ekspor/epbb/ringkas`     | `?kecamatan=&kelurahan=` (kelurahan wajib) → `{ objek, tanpaNop, nopGanda, perluUpdate, sama }` |
-| `GET`  | `/ekspor/epbb/xlsx`        | Daftar PBB satu kelurahan untuk input EPBB: satu baris per data formulir PBB (yang punya pertanyaan NOP), kolom tetap gaya SPOP, urut NOP |
-| `GET`  | `/ekspor/epbb/pdf`         | Idem, PDF A4 mendatar untuk dicetak, dengan kolom *Input* untuk dicentang. Keduanya menerima `&berubah=1`: hanya yang perlu diupdate |
+| `GET`  | `/ekspor/epbb/pdf`         | Daftar PBB satu kelurahan untuk input EPBB: satu baris per data formulir PBB (yang punya pertanyaan NOP), kolom tetap gaya SPOP, urut NOP; PDF A4 mendatar untuk dicetak, dengan kolom *Input* untuk dicentang |
+| `GET`  | `/ekspor/epbb/xlsx`        | Idem, Excel dengan judul, kolom, dan susunan yang sama dengan PDF. Keduanya menerima `&berubah=1`: hanya yang perlu diupdate |
 
 **Daftar PBB untuk input EPBB** (`server/src/eksporEpbb.js`, panel paling atas di halaman Ekspor).
 Kolomnya dikenali dari tipe pertanyaan, **Isi dari EPBB**, lalu labelnya: NOP; nama (`nama_wp` /
@@ -1656,17 +1656,19 @@ label "Nama …"); NIK, NPWP, telepon; status wajib pajak (pilihan berlabel "Sta
 (`letak_op` / label "Alamat/Letak … Objek"); wilayah & RT/RW objek atau subjek (aturan
 `pertanyaanObjek`); luas (tipe Luas, atau angka berlabel "Luas tanah/bumi" & "Luas bangunan"). Data
 wajib pajak yang tidak ada di formulir PBB diambil dari formulir lain di kertas kerja yang sama
-(mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. PDF-nya mengelompokkan kolom jadi
+(mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. PDF dan Excel-nya sama (satu daftar kolom `KOLOM`): judul,
+kelurahan / kecamatan / jumlah objek / tanggal cetak, lalu kolom yang dikelompokkan jadi
 **SUBJEK PAJAK** (nama, NIK / NPWP, status, telepon, alamat, RT/RW) dan **OBJEK PAJAK** (letak, RT/RW, luas),
-ditutup nomor kertas kerja dan kolom *Input*.
+ditutup nomor kertas kerja dan kolom *Input*. Di Excel luas berupa angka (NOP, NIK, RT/RW tetap teks),
+teks terbungkus di tempat yang sama dengan PDF, dan siap cetak A4 mendatar dengan judul tabel berulang.
 
-Kolom *Status EPBB* membandingkan isian bersumber **Isi dari EPBB** di formulir PBB lewat penanda
+Status EPBB (penentu unduhan *yang berubah saja*) membandingkan isian bersumber **Isi dari EPBB** di formulir PBB lewat penanda
 `jawaban.dari_epbb` (masih persis hasil *Isi ke Formulir*):
 
 | Status | Artinya | Ikut "yang berubah saja" |
 | ------ | ------- | ------------------------ |
 | Sama dengan EPBB | Semua isian bersumber EPBB masih bertanda *Data EPBB* | Tidak |
-| Berubah | Ada isian bersumber EPBB yang diubah / ditambah petugas; kolomnya menyebut bagiannya, mis. *Berubah: Nama WP, RT/RW OP* | Ya |
+| Berubah | Ada isian bersumber EPBB yang diubah / ditambah petugas | Ya |
 | Belum dibandingkan | Tidak satu pun isian diisi otomatis dari EPBB, jadi tidak bisa dipastikan sama | Ya |
 | Objek baru | Belum ada NOP | Ya |
 

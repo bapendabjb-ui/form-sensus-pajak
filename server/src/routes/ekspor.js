@@ -18,8 +18,8 @@ const config = require("../config");
 const { requireAdmin } = require("../auth");
 const { wrap, badRequest, notFound, parseId } = require("../http");
 const { includePertanyaan } = require("../bentuk");
-const { susunTabel, baseUrlEkspor, namaBerkas, rutekanEkspor, kirimXlsx } = require("../ekspor");
-const { susunObjekEpbb, perluUpdate, ringkasEpbb, tabelEpbb, kePdf } = require("../eksporEpbb");
+const { susunTabel, baseUrlEkspor, namaBerkas, rutekanEkspor } = require("../ekspor");
+const { susunObjekEpbb, perluUpdate, ringkasEpbb, kePdf, keXlsx } = require("../eksporEpbb");
 const { muatEntriEkspor } = require("../muatEkspor");
 const { pencariPersilEkspor, pencariWilayahPersil } = require("../persil");
 const { pertanyaanObjek, bacaPilihanWilayah, saringWilayah } = require("../eksporWilayah");
@@ -514,11 +514,15 @@ router.get(
   requireAdmin,
   wrap(async (req, res) => {
     const { pilihan, daftar, hanyaBerubah } = await muatEpbb(req);
-    await kirimXlsx(res, {
-      nama: namaBerkasEpbb(pilihan, hanyaBerubah),
-      sheet: `PBB ${hanyaBerubah ? "berubah " : ""}${pilihan.kelurahan.nama}`,
-      tabel: tabelEpbb(daftar, { timezone: config.timezone }),
+    const xlsx = await keXlsx(daftar, {
+      kecamatan: pilihan.kecamatan.nama,
+      kelurahan: pilihan.kelurahan.nama,
+      timezone: config.timezone,
+      hanyaBerubah,
     });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${namaBerkasEpbb(pilihan, hanyaBerubah)}.xlsx"`);
+    res.send(xlsx);
   })
 );
 
