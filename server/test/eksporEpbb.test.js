@@ -98,15 +98,15 @@ test("susunObjekEpbb: satu baris per data PBB, urut NOP, data WP dari formulir l
   assert.equal(kedua.luasTanah, null);
 
   assert.equal(citra.nik, "", "kertas kerja lain");
-  assert.match(citra.keterangan, /Belum ada NOP/);
-  assert.match(citra.keterangan, /Berkas kurang: KTP/);
+  assert.equal(citra.statusEpbb, "baru");
+  assert.equal(citra.berkasLengkap, false);
 });
 
 test("susunObjekEpbb menandai NOP ganda dan menghormati saringan", () => {
   const data = contoh();
   data[2].jawaban[0].nilai = "637202000100200120";
   const daftar = susunObjekEpbb(data, [identitas, pbb]);
-  assert.match(daftar[0].keterangan, /NOP ganda \(2 data\)/);
+  assert.equal(daftar[0].nopGanda, 2);
   assert.deepEqual(ringkasEpbb(daftar), { objek: 3, tanpaNop: 1, nopGanda: 2, perluUpdate: 3, sama: 0 });
 
   const sebagian = susunObjekEpbb(data, [identitas, pbb], { ikut: (e) => e.id !== 4 });
@@ -181,11 +181,11 @@ test("status EPBB dari penanda Data EPBB: sama, berubah, belum dibandingkan, bar
   const daftar = susunObjekEpbb(data, [pbbEpbb]);
   const per = Object.fromEntries(daftar.map((o) => [o.nama, o]));
   assert.equal(per.BUDI.statusEpbb, "sama");
-  assert.equal(per.BUDI.keterangan, "Sama dengan EPBB");
+  assert.deepEqual(per.BUDI.berubahEpbb, []);
   assert.equal(per.SITI.statusEpbb, "berubah");
-  assert.equal(per.SITI.keterangan, "Berubah: Nama WP, RT/RW OP");
+  assert.deepEqual(per.SITI.berubahEpbb, ["Nama WP", "RT/RW OP"]);
   assert.equal(per.CITRA.statusEpbb, "belum");
-  assert.match(per.CITRA.keterangan, /cek manual/);
+
   assert.equal(per.DEWI.statusEpbb, "baru");
 
   assert.deepEqual(
@@ -197,4 +197,20 @@ test("status EPBB dari penanda Data EPBB: sama, berubah, belum dibandingkan, bar
 
   const { header, baris } = tabelEpbb(daftar, { timezone: "Asia/Makassar" });
   assert.equal(baris[0][header.indexOf("Status EPBB")].teks, "Sama dengan EPBB");
+  assert.equal(baris[1][header.indexOf("Status EPBB")].teks, "Berubah: Nama WP, RT/RW OP");
+  assert.equal(header.includes("Keterangan"), false);
+});
+
+test("Status Wajib Pajak (pilihan) ikut sebagai data subjek pajak", () => {
+  assert.equal(peranPertanyaan(q(1, "dropdown", "Status Wajib Pajak")), "statusWp");
+  assert.equal(peranPertanyaan(q(1, "radio", "Status Kepemilikan")), "statusWp");
+  assert.equal(peranPertanyaan(q(1, "dropdown", "Status Bangunan")), null);
+
+  const identitasStatus = { ...identitas, pertanyaan: [...identitas.pertanyaan, q(14, "dropdown", "Status Wajib Pajak")] };
+  const data = contoh();
+  data[0].jawaban.push({ pertanyaanId: 14, nilai: "Pemilik" });
+  const daftar = susunObjekEpbb(data, [identitasStatus, pbb]);
+  assert.equal(daftar.find((o) => o.nama === "Budi").statusWp, "Pemilik");
+  const { header, baris } = tabelEpbb(daftar, { timezone: "Asia/Makassar" });
+  assert.equal(baris[1][header.indexOf("Status Wajib Pajak")].teks, "Pemilik");
 });

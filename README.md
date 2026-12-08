@@ -1652,12 +1652,13 @@ kecamatan. Kode yang tidak dikenal → **400**.
 
 **Daftar PBB untuk input EPBB** (`server/src/eksporEpbb.js`, panel paling atas di halaman Ekspor).
 Kolomnya dikenali dari tipe pertanyaan, **Isi dari EPBB**, lalu labelnya: NOP; nama (`nama_wp` /
-label "Nama …"); NIK, NPWP, telepon; alamat WP (`letak_sp` / label "Alamat …"); letak objek
+label "Nama …"); NIK, NPWP, telepon; status wajib pajak (pilihan berlabel "Status Wajib Pajak" / "Status Kepemilikan"); alamat WP (`letak_sp` / label "Alamat …"); letak objek
 (`letak_op` / label "Alamat/Letak … Objek"); wilayah & RT/RW objek atau subjek (aturan
 `pertanyaanObjek`); luas (tipe Luas, atau angka berlabel "Luas tanah/bumi" & "Luas bangunan"). Data
 wajib pajak yang tidak ada di formulir PBB diambil dari formulir lain di kertas kerja yang sama
-(mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. Kolom *Keterangan* menandai
-NOP kosong (objek baru), NOP bukan 18 digit, NOP ganda, dan berkas kurang.
+(mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. PDF-nya mengelompokkan kolom jadi
+**SUBJEK PAJAK** (nama, NIK / NPWP, status, telepon, alamat) dan **OBJEK PAJAK** (letak, RT/RW, luas),
+ditutup nomor kertas kerja dan kolom *Input*.
 
 Kolom *Status EPBB* membandingkan isian bersumber **Isi dari EPBB** di formulir PBB lewat penanda
 `jawaban.dari_epbb` (masih persis hasil *Isi ke Formulir*):
@@ -1665,7 +1666,7 @@ Kolom *Status EPBB* membandingkan isian bersumber **Isi dari EPBB** di formulir 
 | Status | Artinya | Ikut "yang berubah saja" |
 | ------ | ------- | ------------------------ |
 | Sama dengan EPBB | Semua isian bersumber EPBB masih bertanda *Data EPBB* | Tidak |
-| Berubah | Ada isian bersumber EPBB yang diubah / ditambah petugas; keterangan menyebut bagiannya, mis. *Berubah: Nama WP, RT/RW OP* | Ya |
+| Berubah | Ada isian bersumber EPBB yang diubah / ditambah petugas; kolomnya menyebut bagiannya, mis. *Berubah: Nama WP, RT/RW OP* | Ya |
 | Belum dibandingkan | Tidak satu pun isian diisi otomatis dari EPBB, jadi tidak bisa dipastikan sama | Ya |
 | Objek baru | Belum ada NOP | Ya |
 

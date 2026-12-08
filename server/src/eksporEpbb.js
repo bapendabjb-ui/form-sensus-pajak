@@ -23,14 +23,15 @@ const { rincianWilayah } = require("./wilayah");
 const { pertanyaanObjek } = require("./eksporWilayah");
 
 /** Peran yang boleh diambil dari formulir lain di kertas kerja yang sama. */
-const PERAN_SUBJEK = ["nama", "nik", "npwp", "telepon", "alamatWp", "rtrwWp", "wilayahWp"];
+const PERAN_SUBJEK = ["nama", "statusWp", "nik", "npwp", "telepon", "alamatWp", "rtrwWp", "wilayahWp"];
 
 const LABEL_NAMA = /\bnama\b/i;
 const LABEL_BUKAN_NAMA = /\b(petugas|usaha|tempat|toko|jalan|objek|bangunan|perumahan|kompleks)\b/i;
 const LABEL_LETAK_OP = /\b(letak|alamat|jalan|lokasi)\b.*\bobjek\b|\bobjek\b.*\b(letak|alamat|jalan|lokasi)\b/i;
 const LABEL_ALAMAT = /\b(alamat|jalan)\b/i;
 const LABEL_TELEPON = /\b(telepon|telpon|telp|tlp|hp|handphone|ponsel|whatsapp|wa|kontak)\b/i;
-const LABEL_LUAS_TANAH =/\bluas\b.*\b(tanah|bumi)\b/i;
+const LABEL_STATUS_WP = /\bstatus\b.*\b(wajib\s*pajak|subjek|wp|pemilik|kepemilikan)\b/i;
+const LABEL_LUAS_TANAH = /\bluas\b.*\b(tanah|bumi)\b/i;
 const LABEL_LUAS_BANGUNAN = /\bluas\b.*\bbangunan\b/i;
 
 /**
@@ -55,6 +56,10 @@ function peranPertanyaan(q) {
       return pertanyaanObjek(q) ? "wilayahOp" : "wilayahWp";
     case "rtrw":
       return pertanyaanObjek(q) ? "rtrwOp" : "rtrwWp";
+    case "dropdown":
+    case "radio":
+      // "Status Wajib Pajak" (pemilik / penyewa / pengelola ...) = status subjek di SPOP.
+      return LABEL_STATUS_WP.test(label) ? "statusWp" : null;
     case "number":
       if (epbb === "luas_tanah" || LABEL_LUAS_TANAH.test(label)) return "luasTanah";
       if (epbb === "luas_bangunan" || LABEL_LUAS_BANGUNAN.test(label)) return "luasBangunan";
@@ -259,6 +264,7 @@ function susunObjekEpbb(entri, formulir, { ikut = () => true } = {}) {
         berubahEpbb: banding.berubah,
         nop: d.nop || "",
         nama: d.nama || "",
+        statusWp: d.statusWp || "",
         nik: d.nik || "",
         npwp: d.npwp || "",
         telepon: d.telepon || "",
@@ -287,29 +293,23 @@ function susunObjekEpbb(entri, formulir, { ikut = () => true } = {}) {
 
   const jumlahNop = new Map();
   for (const o of hasil) if (o.nop) jumlahNop.set(o.nop, (jumlahNop.get(o.nop) || 0) + 1);
-  for (const o of hasil) o.keterangan = keterangan(o, jumlahNop);
+  // NOP yang tercatat di lebih dari satu data: jumlahnya, 0 bila tidak ganda.
+  for (const o of hasil) o.nopGanda = o.nop && jumlahNop.get(o.nop) > 1 ? jumlahNop.get(o.nop) : 0;
   return hasil;
 }
 
-/** Catatan untuk petugas input EPBB. */
-function keterangan(o, jumlahNop) {
-  const k = [];
-  if (!o.nop) k.push("Belum ada NOP (objek baru?)");
-  else if (o.nop.length !== 18) k.push("NOP tidak 18 digit");
-  else if (jumlahNop.get(o.nop) > 1) k.push(`NOP ganda (${jumlahNop.get(o.nop)} data)`);
-  if (o.statusEpbb === "berubah") k.push(`Berubah: ${o.berubahEpbb.join(", ")}`);
-  if (o.statusEpbb === "belum") k.push("Tidak diisi otomatis dari EPBB, cek manual");
-  if (o.statusEpbb === "sama") k.push(STATUS_EPBB.sama);
-  if (!o.berkasLengkap) k.push(o.catatanBerkas ? `Berkas kurang: ${o.catatanBerkas}` : "Berkas kurang");
-  return k.join("; ");
-}
+/** "Berubah: Nama WP, RT/RW OP" / "Sama dengan EPBB" ... untuk kolom Status EPBB. */
+const teksStatusEpbb = (o) =>
+  o.statusEpbb === "berubah" && o.berubahEpbb.length
+    ? `${STATUS_EPBB.berubah}: ${o.berubahEpbb.join(", ")}`
+    : STATUS_EPBB[o.statusEpbb];
 
 /** Ringkasan untuk layar ekspor. */
 function ringkasEpbb(daftar) {
   return {
     objek: daftar.length,
     tanpaNop: daftar.filter((o) => !o.nop).length,
-    nopGanda: daftar.filter((o) => /NOP ganda/.test(o.keterangan)).length,
+    nopGanda: daftar.filter((o) => o.nopGanda > 0).length,
     perluUpdate: daftar.filter(perluUpdate).length,
     sama: daftar.filter((o) => o.statusEpbb === "sama").length,
   };
@@ -337,6 +337,7 @@ function tabelEpbb(daftar, { timezone }) {
     "No",
     "NOP",
     "Nama Wajib Pajak",
+    "Status Wajib Pajak",
     "NIK",
     "NPWP",
     "No. Telepon",
@@ -357,7 +358,6 @@ function tabelEpbb(daftar, { timezone }) {
     "Petugas",
     "Tanggal Sensus",
     "Status EPBB",
-    "Keterangan",
     "Sudah Input EPBB",
   ];
   const baris = daftar.map((o, i) => {
@@ -367,6 +367,7 @@ function tabelEpbb(daftar, { timezone }) {
       { teks: String(i + 1), angka: i + 1, format: "0" },
       teks(formatNop(o.nop)),
       teks(o.nama),
+      teks(o.statusWp),
       teks(o.nik),
       teks(o.npwp),
       teks(o.telepon),
@@ -386,8 +387,7 @@ function tabelEpbb(daftar, { timezone }) {
       teks(o.kertasKerja),
       teks(o.petugas),
       teks(tanggal(o.waktu, timezone)),
-      teks(STATUS_EPBB[o.statusEpbb]),
-      teks(o.keterangan),
+      teks(teksStatusEpbb(o)),
       teks(""),
     ];
   });
@@ -409,23 +409,32 @@ function alamatWpRingkas(o) {
     .join(", ");
 }
 
-/** Kolom PDF: lebar (pt, total 786 = A4 mendatar dikurangi margin) dan isinya. */
+const SUBJEK = "SUBJEK PAJAK";
+const OBJEK = "OBJEK PAJAK";
+
+/**
+ * Kolom PDF: lebar (pt, total 786 = A4 mendatar dikurangi margin), isinya, dan
+ * `grup` - judul kelompok di atas judul kolom (kolom bersebelahan dengan grup
+ * yang sama berbagi satu sel kelompok).
+ */
 const KOLOM_PDF = [
-  { judul: "No", lebar: 22, rata: "center", isi: (o, i) => String(i + 1) },
+  { judul: "No", lebar: 20, rata: "center", isi: (o, i) => String(i + 1) },
   { judul: "NOP", lebar: 94, isi: (o) => formatNop(o.nop) || "-" },
-  { judul: "Nama Wajib Pajak", lebar: 96, isi: (o) => o.nama },
-  { judul: "NIK", lebar: 76, isi: (o) => o.nik },
-  { judul: "No. Telepon", lebar: 64, isi: (o) => o.telepon },
-  { judul: "Alamat Wajib Pajak", lebar: 120, isi: alamatWpRingkas },
-  { judul: "Letak Objek Pajak", lebar: 94, isi: (o) => o.letakOp },
-  { judul: "RT/RW OP", lebar: 38, rata: "center", isi: (o) => rtRw(o.rtrwOp) },
-  { judul: "L. Tanah (m²)", lebar: 42, rata: "right", isi: (o) => groupNum(o.luasTanah ?? "") },
-  { judul: "L. Bgn (m²)", lebar: 44, rata: "right", isi: (o) => groupNum(o.luasBangunan ?? "") },
+  { grup: SUBJEK, judul: "Nama", lebar: 92, isi: (o) => o.nama },
   {
-    judul: "Keterangan",
-    lebar: 70,
-    isi: (o) => [o.keterangan, o.kertasKerja && `Kertas kerja ${o.kertasKerja}`].filter(Boolean).join("; "),
+    grup: SUBJEK,
+    judul: "NIK / NPWP",
+    lebar: 80,
+    isi: (o) => [o.nik, o.npwp && `NPWP ${o.npwp}`].filter(Boolean).join(" "),
   },
+  { grup: SUBJEK, judul: "Status", lebar: 46, isi: (o) => o.statusWp },
+  { grup: SUBJEK, judul: "No. Telepon", lebar: 62, isi: (o) => o.telepon },
+  { grup: SUBJEK, judul: "Alamat", lebar: 112, isi: alamatWpRingkas },
+  { grup: OBJEK, judul: "Letak", lebar: 92, isi: (o) => o.letakOp },
+  { grup: OBJEK, judul: "RT/RW", lebar: 36, rata: "center", isi: (o) => rtRw(o.rtrwOp) },
+  { grup: OBJEK, judul: "L. Tanah (m²)", lebar: 40, rata: "right", isi: (o) => groupNum(o.luasTanah ?? "") },
+  { grup: OBJEK, judul: "L. Bgn (m²)", lebar: 40, rata: "right", isi: (o) => groupNum(o.luasBangunan ?? "") },
+  { judul: "Kertas Kerja", lebar: 46, rata: "center", isi: (o) => o.kertasKerja },
   { judul: "Input", lebar: 26, rata: "center", isi: () => "" },
 ];
 
@@ -508,8 +517,41 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone, h
     return y + t;
   };
 
-  const judulKolom = KOLOM_PDF.map((k) => k.judul);
-  let y = gambarBaris(judulKolom, doc.y, { tebal: true, latar: "#E2F1EF" });
+  /**
+   * Judul tabel dua tingkat: sel kelompok (SUBJEK PAJAK / OBJEK PAJAK) di atas
+   * judul kolomnya; kolom tanpa kelompok memakai sel setinggi dua tingkat itu.
+   */
+  const gambarJudul = (y) => {
+    doc.font("Helvetica-Bold").fontSize(HURUF);
+    const tinggi = (s, lebar) => doc.heightOfString(s, { width: lebar - PAD * 2 }) + PAD * 2;
+    const t1 = tinggi("X", 100);
+    const t2 = Math.max(
+      ...KOLOM_PDF.map((k) => (k.grup ? tinggi(k.judul, k.lebar) : tinggi(k.judul, k.lebar) - t1))
+    );
+    const t = t1 + t2;
+    doc.rect(MARGIN, y, lebarTotal, t).fill("#E2F1EF");
+    doc.fillColor("#000").font("Helvetica-Bold").fontSize(HURUF);
+    let x = MARGIN;
+    KOLOM_PDF.forEach((k, i) => {
+      if (!k.grup) {
+        doc.text(k.judul, x + PAD, y + PAD, { width: k.lebar - PAD * 2, align: "center" });
+        doc.rect(x, y, k.lebar, t).lineWidth(0.5).stroke("#555");
+      } else {
+        if (KOLOM_PDF[i - 1]?.grup !== k.grup) {
+          let lebarGrup = 0;
+          for (let n = i; n < KOLOM_PDF.length && KOLOM_PDF[n].grup === k.grup; n++) lebarGrup += KOLOM_PDF[n].lebar;
+          doc.text(k.grup, x + PAD, y + PAD, { width: lebarGrup - PAD * 2, align: "center" });
+          doc.rect(x, y, lebarGrup, t1).lineWidth(0.5).stroke("#555");
+        }
+        doc.text(k.judul, x + PAD, y + t1 + PAD, { width: k.lebar - PAD * 2, align: "center" });
+        doc.rect(x, y + t1, k.lebar, t2).lineWidth(0.5).stroke("#555");
+      }
+      x += k.lebar;
+    });
+    return y + t;
+  };
+
+  let y = gambarJudul(doc.y);
 
   if (daftar.length === 0) {
     doc.font("Helvetica-Oblique").fontSize(9).text("Belum ada data PBB di kelurahan ini.", MARGIN, y + 8);
@@ -519,7 +561,7 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone, h
     const isi = KOLOM_PDF.map((k) => bersih(k.isi(o, i)));
     if (y + tinggiBaris(isi, false) > bawah) {
       doc.addPage();
-      y = gambarBaris(judulKolom, MARGIN, { tebal: true, latar: "#E2F1EF" });
+      y = gambarJudul(MARGIN);
     }
     y = gambarBaris(isi, y, { latar: i % 2 ? "#F6F8F9" : null });
   });
