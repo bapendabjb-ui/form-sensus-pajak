@@ -235,15 +235,22 @@ function PanelEpbb({ unduhKe }) {
   const kec = wilayah.find((k) => k.kode === kecKode) || null;
   const kel = kec?.kelurahan.find((l) => l.kode === kelKode) || null;
   const siap = Boolean(ringkas) && !memuat && ringkas.objek > 0;
+  const siapBerubah = siap && ringkas.perluUpdate > 0;
 
-  const unduh = (jenis) => async () => {
-    setSibuk(jenis);
+  // `kunci`: "xlsx" | "pdf" | "xlsx-berubah" | "pdf-berubah" - tombol yang sedang menyiapkan.
+  const unduh = (jenis, hanyaBerubah = false) => async () => {
+    setSibuk(hanyaBerubah ? `${jenis}-berubah` : jenis);
     try {
-      await unduhKe(api.unduhEpbb(kecKode, kelKode, jenis));
+      await unduhKe(api.unduhEpbb(kecKode, kelKode, jenis, hanyaBerubah));
     } finally {
       setSibuk("");
     }
   };
+  const tombol = (kunci, label, kelas, onClick, bisa) => (
+    <button type="button" className={kelas} onClick={onClick} disabled={!bisa || !!sibuk}>
+      {sibuk === kunci ? "Menyiapkan..." : label}
+    </button>
+  );
 
   return (
     <Panel
@@ -280,17 +287,20 @@ function PanelEpbb({ unduhKe }) {
               : `${formatAngka(ringkas.objek)} objek PBB.`}
             {ringkas.tanpaNop > 0 && ` ${formatAngka(ringkas.tanpaNop)} belum ada NOP (ditaruh di akhir daftar).`}
             {ringkas.nopGanda > 0 && ` ${formatAngka(ringkas.nopGanda)} baris dengan NOP ganda - cek kolom Keterangan.`}
+            {ringkas.objek > 0 &&
+              ` ${formatAngka(ringkas.perluUpdate)} perlu diupdate (baru, berubah, atau belum dibandingkan); ${formatAngka(ringkas.sama)} masih sama dengan EPBB.`}
           </span>
         )}
       </div>
 
       <div className="fk-ekspor-aksi">
-        <button type="button" className="fk-btn" onClick={unduh("xlsx")} disabled={!siap || !!sibuk}>
-          {sibuk === "xlsx" ? "Menyiapkan..." : "Unduh Excel"}
-        </button>
-        <button type="button" className="fk-btn-ghost" onClick={unduh("pdf")} disabled={!siap || !!sibuk}>
-          {sibuk === "pdf" ? "Menyiapkan..." : "Unduh PDF"}
-        </button>
+        {tombol("xlsx", "Unduh Excel", "fk-btn", unduh("xlsx"), siap)}
+        {tombol("pdf", "Unduh PDF", "fk-btn-ghost", unduh("pdf"), siap)}
+        <div className="fk-ekspor-peta" role="group" aria-label="Hanya yang berubah dari EPBB">
+          <span className="fk-hint-kecil">Yang berubah saja:</span>
+          {tombol("xlsx-berubah", "Excel", "fk-btn-ghost", unduh("xlsx", true), siapBerubah)}
+          {tombol("pdf-berubah", "PDF", "fk-btn-ghost", unduh("pdf", true), siapBerubah)}
+        </div>
       </div>
     </Panel>
   );

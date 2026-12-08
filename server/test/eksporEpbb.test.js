@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { peranPertanyaan, susunObjekEpbb, ringkasEpbb, tabelEpbb, kePdf } = require("../src/eksporEpbb");
+const { peranPertanyaan, susunObjekEpbb, perluUpdate, ringkasEpbb, tabelEpbb, kePdf } = require("../src/eksporEpbb");
 
 const q = (id, tipe, label = "", isiEpbb = "") => ({ id, tipe, label, isiEpbb });
 
@@ -107,7 +107,7 @@ test("susunObjekEpbb menandai NOP ganda dan menghormati saringan", () => {
   data[2].jawaban[0].nilai = "637202000100200120";
   const daftar = susunObjekEpbb(data, [identitas, pbb]);
   assert.match(daftar[0].keterangan, /NOP ganda \(2 data\)/);
-  assert.deepEqual(ringkasEpbb(daftar), { objek: 3, tanpaNop: 1, nopGanda: 2 });
+  assert.deepEqual(ringkasEpbb(daftar), { objek: 3, tanpaNop: 1, nopGanda: 2, perluUpdate: 3, sama: 0 });
 
   const sebagian = susunObjekEpbb(data, [identitas, pbb], { ikut: (e) => e.id !== 4 });
   assert.equal(sebagian.length, 2);
@@ -149,4 +149,52 @@ test("nomor telepon dari pertanyaan teks biasa dikenali dari labelnya", () => {
   ];
   const budi = susunObjekEpbb(data, [identitasTeks, pbb]).find((o) => o.nama === "Budi");
   assert.equal(budi.telepon, "0812 3456 7890");
+});
+
+test("status EPBB dari penanda Data EPBB: sama, berubah, belum dibandingkan, baru", () => {
+  const pbbEpbb = {
+    id: 2,
+    judul: "PBB-P2",
+    pertanyaan: [
+      q(21, "nop", "NOP"),
+      q(22, "text", "Nama", "nama_wp"),
+      q(24, "rtrw", "RT/RW", "rtrw_op"),
+      q(25, "text", "Letak", "letak_op"),
+      q(27, "text", "Status bayar", "status_bayar"),
+    ],
+  };
+  const k = kk(1, "00001");
+  const jw = (pertanyaanId, nilai, dariEpbb) => ({ pertanyaanId, nilai, dariEpbb });
+  const data = [
+    // Semua isian bersumber EPBB masih asli -> sama (status bayar tidak dihitung).
+    { ...entri(1, 2, k, {}), jawaban: [jw(21, "637202000100200010", false), jw(22, "BUDI", true), jw(25, "JL. A", true), jw(27, "Lunas", false)] },
+    // Nama diubah petugas, RT/RW ditambah (EPBB kosong) -> berubah.
+    {
+      ...entri(2, 2, k, {}),
+      jawaban: [jw(21, "637202000100200020", false), jw(22, "SITI", false), jw(24, { rt: "001", rw: "" }, false), jw(25, "JL. B", true)],
+    },
+    // Tidak pernah Isi ke Formulir -> belum dibandingkan.
+    { ...entri(3, 2, k, {}), jawaban: [jw(21, "637202000100200030", false), jw(22, "CITRA", false)] },
+    // Tanpa NOP -> objek baru.
+    { ...entri(4, 2, k, {}), jawaban: [jw(22, "DEWI", true)] },
+  ];
+  const daftar = susunObjekEpbb(data, [pbbEpbb]);
+  const per = Object.fromEntries(daftar.map((o) => [o.nama, o]));
+  assert.equal(per.BUDI.statusEpbb, "sama");
+  assert.equal(per.BUDI.keterangan, "Sama dengan EPBB");
+  assert.equal(per.SITI.statusEpbb, "berubah");
+  assert.equal(per.SITI.keterangan, "Berubah: Nama WP, RT/RW OP");
+  assert.equal(per.CITRA.statusEpbb, "belum");
+  assert.match(per.CITRA.keterangan, /cek manual/);
+  assert.equal(per.DEWI.statusEpbb, "baru");
+
+  assert.deepEqual(
+    daftar.filter(perluUpdate).map((o) => o.nama),
+    ["SITI", "CITRA", "DEWI"]
+  );
+  assert.equal(ringkasEpbb(daftar).perluUpdate, 3);
+  assert.equal(ringkasEpbb(daftar).sama, 1);
+
+  const { header, baris } = tabelEpbb(daftar, { timezone: "Asia/Makassar" });
+  assert.equal(baris[0][header.indexOf("Status EPBB")].teks, "Sama dengan EPBB");
 });

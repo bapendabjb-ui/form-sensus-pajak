@@ -146,6 +146,70 @@ function dataEntri(e, perPertanyaan) {
   return hasil;
 }
 
+/**
+ * Sumber "Isi dari EPBB" yang dibandingkan -> nama singkatnya di keterangan.
+ * status_bayar bukan data objek / subjek, jadi tidak dihitung.
+ */
+const NAMA_SUMBER = {
+  nama_wp: "Nama WP",
+  letak_op: "Letak OP",
+  jalan_op: "Alamat OP",
+  rtrw_op: "RT/RW OP",
+  wilayah_op: "Kel/Kec OP",
+  letak_sp: "Letak WP",
+  jalan_sp: "Alamat WP",
+  rtrw_sp: "RT/RW WP",
+  wilayah_sp: "Kel/Kec WP",
+  kelurahan_sp: "Kelurahan WP",
+  luas_op: "Luas",
+  luas_tanah: "Luas tanah",
+  luas_bangunan: "Luas bangunan",
+};
+
+/** Label status EPBB untuk Excel & keterangan. */
+const STATUS_EPBB = {
+  baru: "Objek baru",
+  berubah: "Berubah",
+  belum: "Belum dibandingkan",
+  sama: "Sama dengan EPBB",
+};
+
+/** Objek yang perlu diinput / diperbarui di EPBB: semua kecuali yang sama persis. */
+const perluUpdate = (o) => o.statusEpbb !== "sama";
+
+const nilaiTerisi = (v) => {
+  if (v === null || v === undefined) return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === "object") return Object.values(v).some((x) => terisi(typeof x === "string" ? x.trim() : x));
+  return String(v).trim() !== "";
+};
+
+/**
+ * Bandingkan satu data PBB dengan EPBB lewat penanda `jawaban.dariEpbb`: true
+ * selama isiannya masih persis hasil "Isi ke Formulir", dilepas begitu petugas
+ * mengubahnya (lihat src/entri.js).
+ *
+ * @returns {{ status: "baru"|"berubah"|"belum"|"sama", berubah: string[] }}
+ *   baru    : belum ada NOP
+ *   belum   : tidak satu pun isian diisi otomatis dari EPBB - tidak bisa dipastikan sama
+ *   berubah : ada isian bersumber EPBB yang diubah / ditambah petugas
+ *   sama    : semua isian bersumber EPBB masih asli
+ */
+function bandingEpbb(e, pertanyaan, nop) {
+  const jawaban = new Map((e.jawaban || []).map((j) => [j.pertanyaanId, j]));
+  let asli = 0;
+  const berubah = [];
+  for (const q of pertanyaan) {
+    const nama = NAMA_SUMBER[q.isiEpbb];
+    const j = jawaban.get(q.id);
+    if (!nama || !j || !nilaiTerisi(j.nilai)) continue;
+    if (j.dariEpbb) asli++;
+    else if (!berubah.includes(nama)) berubah.push(nama);
+  }
+  const status = !nop ? "baru" : asli === 0 ? "belum" : berubah.length ? "berubah" : "sama";
+  return { status, berubah };
+}
+
 const pembanding = new Intl.Collator("id", { numeric: true, sensitivity: "base" }).compare;
 
 /**
@@ -167,6 +231,7 @@ function susunObjekEpbb(entri, formulir, { ikut = () => true } = {}) {
   );
   const formPbb = new Set([...peranForm].filter(([, d]) => d.some(([, p]) => p === "nop")).map(([id]) => id));
   const urutForm = new Map(formulir.map((f, i) => [f.id, i]));
+  const pertanyaanForm = new Map(formulir.map((f) => [f.id, f.pertanyaan]));
 
   // Data wajib pajak dari formulir bukan PBB, per kertas kerja (urut formulir, lalu waktu input).
   const lainPerKk = new Map();
@@ -188,7 +253,10 @@ function susunObjekEpbb(entri, formulir, { ikut = () => true } = {}) {
       const lain = lainPerKk.get(e.kertasKerjaId) || {};
       for (const k of PERAN_SUBJEK) if (!terisi(d[k]) && terisi(lain[k])) d[k] = lain[k];
       const kk = e.kertasKerja || {};
+      const banding = bandingEpbb(e, pertanyaanForm.get(e.formulirId), d.nop);
       return {
+        statusEpbb: banding.status,
+        berubahEpbb: banding.berubah,
         nop: d.nop || "",
         nama: d.nama || "",
         nik: d.nik || "",
@@ -229,6 +297,9 @@ function keterangan(o, jumlahNop) {
   if (!o.nop) k.push("Belum ada NOP (objek baru?)");
   else if (o.nop.length !== 18) k.push("NOP tidak 18 digit");
   else if (jumlahNop.get(o.nop) > 1) k.push(`NOP ganda (${jumlahNop.get(o.nop)} data)`);
+  if (o.statusEpbb === "berubah") k.push(`Berubah: ${o.berubahEpbb.join(", ")}`);
+  if (o.statusEpbb === "belum") k.push("Tidak diisi otomatis dari EPBB, cek manual");
+  if (o.statusEpbb === "sama") k.push(STATUS_EPBB.sama);
   if (!o.berkasLengkap) k.push(o.catatanBerkas ? `Berkas kurang: ${o.catatanBerkas}` : "Berkas kurang");
   return k.join("; ");
 }
@@ -239,6 +310,8 @@ function ringkasEpbb(daftar) {
     objek: daftar.length,
     tanpaNop: daftar.filter((o) => !o.nop).length,
     nopGanda: daftar.filter((o) => /NOP ganda/.test(o.keterangan)).length,
+    perluUpdate: daftar.filter(perluUpdate).length,
+    sama: daftar.filter((o) => o.statusEpbb === "sama").length,
   };
 }
 
@@ -283,6 +356,7 @@ function tabelEpbb(daftar, { timezone }) {
     "No. Kertas Kerja",
     "Petugas",
     "Tanggal Sensus",
+    "Status EPBB",
     "Keterangan",
     "Sudah Input EPBB",
   ];
@@ -312,6 +386,7 @@ function tabelEpbb(daftar, { timezone }) {
       teks(o.kertasKerja),
       teks(o.petugas),
       teks(tanggal(o.waktu, timezone)),
+      teks(STATUS_EPBB[o.statusEpbb]),
       teks(o.keterangan),
       teks(""),
     ];
@@ -364,9 +439,10 @@ const HURUF = 7.5;
  * dan nomor halaman di bawah.
  *
  * @param {object[]} daftar  hasil susunObjekEpbb
- * @param {{ kecamatan: string, kelurahan: string, dicetak: Date, timezone: string }} info
+ * @param {{ kecamatan: string, kelurahan: string, dicetak: Date, timezone: string, hanyaBerubah?: boolean }} info
+ *        `hanyaBerubah`: daftarnya sudah disaring ke yang perlu diupdate (judul menyesuaikan)
  */
-function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone }) {
+function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone, hanyaBerubah = false }) {
   const doc = new PDFDocument({
     size: "A4",
     layout: "landscape",
@@ -385,8 +461,14 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone })
   const bawah = doc.page.height - MARGIN - 14; // sisakan tempat nomor halaman
 
   // Kepala dokumen (halaman pertama saja).
-  doc.font("Helvetica-Bold").fontSize(12).text("DAFTAR OBJEK PAJAK PBB-P2 HASIL SENSUS PAJAK", { align: "center" });
-  doc.font("Helvetica").fontSize(9).text("untuk diinput ke EPBB (SISMIOP)", { align: "center" });
+  const judul = hanyaBerubah
+    ? "DAFTAR OBJEK PAJAK PBB-P2 YANG BERUBAH - HASIL SENSUS PAJAK"
+    : "DAFTAR OBJEK PAJAK PBB-P2 HASIL SENSUS PAJAK";
+  doc.font("Helvetica-Bold").fontSize(12).text(judul, { align: "center" });
+  const sub = hanyaBerubah
+    ? "untuk diperbarui di EPBB (SISMIOP) - objek yang sama persis dengan EPBB tidak dicantumkan"
+    : "untuk diinput ke EPBB (SISMIOP)";
+  doc.font("Helvetica").fontSize(9).text(sub, { align: "center" });
   doc.moveDown(0.6);
   const info = [
     ["Kelurahan", kelurahan],
@@ -463,4 +545,4 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone })
   return selesai;
 }
 
-module.exports = { peranPertanyaan, susunObjekEpbb, ringkasEpbb, tabelEpbb, kePdf };
+module.exports = { peranPertanyaan, susunObjekEpbb, perluUpdate, ringkasEpbb, tabelEpbb, kePdf, STATUS_EPBB };

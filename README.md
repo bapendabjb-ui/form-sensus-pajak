@@ -1646,9 +1646,9 @@ kecamatan. Kode yang tidak dikenal → **400**.
 | `GET`  | `/ekspor/spj/wilayah`      | `?kecamatan=&kelurahan=&rw=&rt=` → CSV laporan SPJ urut kecamatan > kelurahan > RW > RT, dipersempit ke pilihan itu |
 | `GET`  | `/ekspor/spj/formulir`     | CSV laporan SPJ mentah dengan seluruh isian formulir di kanannya (`/xlsx` untuk Excel) |
 | `GET`  | `/ekspor/spj/wilayah/xlsx` | Idem, Excel (.xlsx)                                                 |
-| `GET`  | `/ekspor/epbb/ringkas`     | `?kecamatan=&kelurahan=` (kelurahan wajib) → `{ objek, tanpaNop, nopGanda }` |
+| `GET`  | `/ekspor/epbb/ringkas`     | `?kecamatan=&kelurahan=` (kelurahan wajib) → `{ objek, tanpaNop, nopGanda, perluUpdate, sama }` |
 | `GET`  | `/ekspor/epbb/xlsx`        | Daftar PBB satu kelurahan untuk input EPBB: satu baris per data formulir PBB (yang punya pertanyaan NOP), kolom tetap gaya SPOP, urut NOP |
-| `GET`  | `/ekspor/epbb/pdf`         | Idem, PDF A4 mendatar untuk dicetak, dengan kolom *Input* untuk dicentang |
+| `GET`  | `/ekspor/epbb/pdf`         | Idem, PDF A4 mendatar untuk dicetak, dengan kolom *Input* untuk dicentang. Keduanya menerima `&berubah=1`: hanya yang perlu diupdate |
 
 **Daftar PBB untuk input EPBB** (`server/src/eksporEpbb.js`, panel paling atas di halaman Ekspor).
 Kolomnya dikenali dari tipe pertanyaan, **Isi dari EPBB**, lalu labelnya: NOP; nama (`nama_wp` /
@@ -1658,6 +1658,19 @@ label "Nama …"); NIK, NPWP, telepon; alamat WP (`letak_sp` / label "Alamat …
 wajib pajak yang tidak ada di formulir PBB diambil dari formulir lain di kertas kerja yang sama
 (mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. Kolom *Keterangan* menandai
 NOP kosong (objek baru), NOP bukan 18 digit, NOP ganda, dan berkas kurang.
+
+Kolom *Status EPBB* membandingkan isian bersumber **Isi dari EPBB** di formulir PBB lewat penanda
+`jawaban.dari_epbb` (masih persis hasil *Isi ke Formulir*):
+
+| Status | Artinya | Ikut "yang berubah saja" |
+| ------ | ------- | ------------------------ |
+| Sama dengan EPBB | Semua isian bersumber EPBB masih bertanda *Data EPBB* | Tidak |
+| Berubah | Ada isian bersumber EPBB yang diubah / ditambah petugas; keterangan menyebut bagiannya, mis. *Berubah: Nama WP, RT/RW OP* | Ya |
+| Belum dibandingkan | Tidak satu pun isian diisi otomatis dari EPBB, jadi tidak bisa dipastikan sama | Ya |
+| Objek baru | Belum ada NOP | Ya |
+
+Isian tanpa sumber EPBB (NIK, telepon, luas yang tidak diatur *Isi dari EPBB*) dan *Status bayar*
+tidak ikut dibandingkan.
 
 Setiap ekspor di atas kecuali laporan SPJ (dan ekspor per kertas kerja & per formulir) juga tersedia sebagai
 `…/geojson` dan `…/kml` dengan query yang sama: satu titik per baris berkoordinat, header

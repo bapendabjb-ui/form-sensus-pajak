@@ -543,15 +543,20 @@ export const unduhWilayah = (pilihan, jenis = "xlsx") =>
 
 /**
  * Sebelum unduh daftar PBB untuk input EPBB (satu kelurahan objek pajak):
- * { objek, tanpaNop, nopGanda }. Khusus admin.
+ * { objek, tanpaNop, nopGanda, perluUpdate, sama }. Khusus admin.
  */
 export const ringkasEpbb = (kecamatan, kelurahan) =>
   request(`/ekspor/epbb/ringkas?${queryWilayah({ kecamatan, kelurahan })}`);
 
-/** Unduh daftar PBB satu kelurahan untuk input EPBB. `jenis`: "xlsx" | "pdf". */
-export const unduhEpbb = (kecamatan, kelurahan, jenis = "xlsx") => {
+/**
+ * Unduh daftar PBB satu kelurahan untuk input EPBB. `jenis`: "xlsx" | "pdf".
+ * `hanyaBerubah`: tanpa objek yang isiannya masih sama persis dengan EPBB.
+ */
+export const unduhEpbb = (kecamatan, kelurahan, jenis = "xlsx", hanyaBerubah = false) => {
   const j = jenis === "pdf" ? "pdf" : "xlsx";
-  return unduhBerkas(`/ekspor/epbb/${j}?${queryWilayah({ kecamatan, kelurahan })}`, `pbb-epbb.${j}`);
+  const q = queryWilayah({ kecamatan, kelurahan });
+  if (hanyaBerubah) q.set("berubah", "1");
+  return unduhBerkas(`/ekspor/epbb/${j}?${q}`, `pbb-epbb${hanyaBerubah ? "-berubah" : ""}.${j}`);
 };
 
 /**

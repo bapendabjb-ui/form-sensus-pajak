@@ -13,7 +13,7 @@ const PER_TAHAP = 1000;
 
 /**
  * Entri yang cocok dengan `where`, masing-masing dengan `jawaban`
- * ({ pertanyaanId, nilai }) dan `kertasKerja` (+ tim petugas). Kertas kerja
+ * ({ pertanyaanId, nilai, dariEpbb }) dan `kertasKerja` (+ tim petugas). Kertas kerja
  * yang sama dipakai bersama oleh semua entrinya.
  */
 async function muatEntriEkspor(where = {}) {
@@ -24,7 +24,8 @@ async function muatEntriEkspor(where = {}) {
       where: { AND: [where, { id: { gt: setelah } }] },
       orderBy: { id: "asc" },
       take: PER_TAHAP,
-      include: { jawaban: { select: { pertanyaanId: true, nilai: true } } },
+      // dariEpbb: daftar PBB untuk EPBB membedakan data yang berubah (src/eksporEpbb.js).
+      include: { jawaban: { select: { pertanyaanId: true, nilai: true, dariEpbb: true } } },
     });
     for (const e of tahap) entri.push(e);
     if (tahap.length < PER_TAHAP) break;

@@ -19,7 +19,7 @@ const { requireAdmin } = require("../auth");
 const { wrap, badRequest, notFound, parseId } = require("../http");
 const { includePertanyaan } = require("../bentuk");
 const { susunTabel, baseUrlEkspor, namaBerkas, rutekanEkspor, kirimXlsx } = require("../ekspor");
-const { susunObjekEpbb, ringkasEpbb, tabelEpbb, kePdf } = require("../eksporEpbb");
+const { susunObjekEpbb, perluUpdate, ringkasEpbb, tabelEpbb, kePdf } = require("../eksporEpbb");
 const { muatEntriEkspor } = require("../muatEkspor");
 const { pencariPersilEkspor, pencariWilayahPersil } = require("../persil");
 const { pertanyaanObjek, bacaPilihanWilayah, saringWilayah } = require("../eksporWilayah");
@@ -472,9 +472,11 @@ rutekanEkspor(router, "/spj/wilayah", requireAdmin, dataEksporSpjWilayah, JENIS_
  * Satu baris per data formulir PBB (yang punya pertanyaan NOP) di satu
  * kelurahan objek pajak, kolom tetap gaya SPOP (src/eksporEpbb.js). Excel
  * untuk diolah / disalin, PDF untuk dicetak dan dicentang saat diinput.
+ * `?berubah=1` = hanya yang perlu diupdate: objek yang isiannya masih sama
+ * persis dengan EPBB (penanda "Data EPBB") tidak ikut.
  */
 
-/** Daftar objek PBB satu kelurahan: { pilihan, daftar }. */
+/** Daftar objek PBB satu kelurahan: { pilihan, daftar, hanyaBerubah }. */
 async function muatEpbb(req) {
   const { pilihan, saring } = await muatSaringan(req);
   if (!pilihan.kelurahan) throw badRequest("Pilih kelurahan.");
@@ -486,46 +488,54 @@ async function muatEpbb(req) {
         include: includePertanyaan,
       })
     : [];
-  return { pilihan, daftar: susunObjekEpbb(entri, formulir, { ikut: saring.ikut }) };
+  const semua = susunObjekEpbb(entri, formulir, { ikut: saring.ikut });
+  const hanyaBerubah = req.query.berubah === "1";
+  return { pilihan, semua, hanyaBerubah, daftar: hanyaBerubah ? semua.filter(perluUpdate) : semua };
 }
 
-const namaBerkasEpbb = ({ kecamatan, kelurahan }) =>
-  ["pbb-epbb", namaBerkas(kecamatan.nama), namaBerkas(kelurahan.nama)].join("-");
+const namaBerkasEpbb = ({ kecamatan, kelurahan }, hanyaBerubah) =>
+  ["pbb-epbb", namaBerkas(kecamatan.nama), namaBerkas(kelurahan.nama), hanyaBerubah && "berubah"]
+    .filter(Boolean)
+    .join("-");
 
-/** GET /api/ekspor/epbb/ringkas?kecamatan=&kelurahan= -> { objek, tanpaNop, nopGanda } */
+/**
+ * GET /api/ekspor/epbb/ringkas?kecamatan=&kelurahan=
+ *   -> { objek, tanpaNop, nopGanda, perluUpdate, sama }  (selalu seluruh objek)
+ */
 router.get(
   "/epbb/ringkas",
   requireAdmin,
-  wrap(async (req, res) => res.json(ringkasEpbb((await muatEpbb(req)).daftar)))
+  wrap(async (req, res) => res.json(ringkasEpbb((await muatEpbb(req)).semua)))
 );
 
-/** GET /api/ekspor/epbb/xlsx?kecamatan=&kelurahan= */
+/** GET /api/ekspor/epbb/xlsx?kecamatan=&kelurahan=&berubah=1 */
 router.get(
   "/epbb/xlsx",
   requireAdmin,
   wrap(async (req, res) => {
-    const { pilihan, daftar } = await muatEpbb(req);
+    const { pilihan, daftar, hanyaBerubah } = await muatEpbb(req);
     await kirimXlsx(res, {
-      nama: namaBerkasEpbb(pilihan),
-      sheet: `PBB ${pilihan.kelurahan.nama}`,
+      nama: namaBerkasEpbb(pilihan, hanyaBerubah),
+      sheet: `PBB ${hanyaBerubah ? "berubah " : ""}${pilihan.kelurahan.nama}`,
       tabel: tabelEpbb(daftar, { timezone: config.timezone }),
     });
   })
 );
 
-/** GET /api/ekspor/epbb/pdf?kecamatan=&kelurahan= */
+/** GET /api/ekspor/epbb/pdf?kecamatan=&kelurahan=&berubah=1 */
 router.get(
   "/epbb/pdf",
   requireAdmin,
   wrap(async (req, res) => {
-    const { pilihan, daftar } = await muatEpbb(req);
+    const { pilihan, daftar, hanyaBerubah } = await muatEpbb(req);
     const pdf = await kePdf(daftar, {
       kecamatan: pilihan.kecamatan.nama,
       kelurahan: pilihan.kelurahan.nama,
       timezone: config.timezone,
+      hanyaBerubah,
     });
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename="${namaBerkasEpbb(pilihan)}.pdf"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${namaBerkasEpbb(pilihan, hanyaBerubah)}.pdf"`);
     res.send(pdf);
   })
 );
