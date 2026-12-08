@@ -1648,7 +1648,7 @@ kecamatan. Kode yang tidak dikenal → **400**.
 | `GET`  | `/ekspor/spj/wilayah/xlsx` | Idem, Excel (.xlsx)                                                 |
 | `GET`  | `/ekspor/epbb/ringkas`     | `?kecamatan=&kelurahan=` (kelurahan wajib) → `{ objek, tanpaNop, nopGanda }` |
 | `GET`  | `/ekspor/epbb/xlsx`        | Daftar PBB satu kelurahan untuk input EPBB: satu baris per data formulir PBB (yang punya pertanyaan NOP), kolom tetap gaya SPOP, urut NOP |
-| `GET`  | `/ekspor/epbb/pdf`         | Idem, PDF A4 mendatar untuk dicetak: kolom *Input* untuk dicentang, tempat tanda tangan |
+| `GET`  | `/ekspor/epbb/pdf`         | Idem, PDF A4 mendatar untuk dicetak, dengan kolom *Input* untuk dicentang |
 
 **Daftar PBB untuk input EPBB** (`server/src/eksporEpbb.js`, panel paling atas di halaman Ekspor).
 Kolomnya dikenali dari tipe pertanyaan, **Isi dari EPBB**, lalu labelnya: NOP; nama (`nama_wp` /
@@ -1656,7 +1656,7 @@ label "Nama …"); NIK, NPWP, telepon; alamat WP (`letak_sp` / label "Alamat …
 (`letak_op` / label "Alamat/Letak … Objek"); wilayah & RT/RW objek atau subjek (aturan
 `pertanyaanObjek`); luas (tipe Luas, atau angka berlabel "Luas tanah/bumi" & "Luas bangunan"). Data
 wajib pajak yang tidak ada di formulir PBB diambil dari formulir lain di kertas kerja yang sama
-(mis. Identitas Wajib Pajak); data objek hanya dari formulir PBB itu. Kolom *Keterangan* menandai
+(mis. Identitas Wajib Pajak); nomor telepon juga dikenali dari pertanyaan teks berlabel "Telepon" / "HP" / "WA". Data objek hanya dari formulir PBB itu. Kolom *Keterangan* menandai
 NOP kosong (objek baru), NOP bukan 18 digit, NOP ganda, dan berkas kurang.
 
 Setiap ekspor di atas kecuali laporan SPJ (dan ekspor per kertas kerja & per formulir) juga tersedia sebagai

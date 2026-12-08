@@ -135,3 +135,18 @@ test("kePdf menghasilkan PDF, juga untuk kelurahan tanpa data", async () => {
   const kosong = await kePdf([], { kecamatan: "Cempaka", kelurahan: "Palam", timezone: "Asia/Makassar" });
   assert.equal(kosong.subarray(0, 5).toString(), "%PDF-");
 });
+
+test("nomor telepon dari pertanyaan teks biasa dikenali dari labelnya", () => {
+  assert.equal(peranPertanyaan(q(1, "text", "Nomor Telepon")), "teleponTeks");
+  assert.equal(peranPertanyaan(q(1, "text", "No. HP / WA")), "teleponTeks");
+  assert.equal(peranPertanyaan(q(1, "text", "Status Wajib Pajak")), null, "\"wa\" di dalam kata tidak dihitung");
+
+  const identitasTeks = { ...identitas, pertanyaan: [q(11, "nik", "NIK"), q(13, "text", "Nomor Telepon")] };
+  const data = contoh();
+  data[0].jawaban = [
+    { pertanyaanId: 11, nilai: "6372010101010001" },
+    { pertanyaanId: 13, nilai: " 0812 3456 7890 " },
+  ];
+  const budi = susunObjekEpbb(data, [identitasTeks, pbb]).find((o) => o.nama === "Budi");
+  assert.equal(budi.telepon, "0812 3456 7890");
+});

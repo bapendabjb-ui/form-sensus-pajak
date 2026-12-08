@@ -29,13 +29,16 @@ const LABEL_NAMA = /\bnama\b/i;
 const LABEL_BUKAN_NAMA = /\b(petugas|usaha|tempat|toko|jalan|objek|bangunan|perumahan|kompleks)\b/i;
 const LABEL_LETAK_OP = /\b(letak|alamat|jalan|lokasi)\b.*\bobjek\b|\bobjek\b.*\b(letak|alamat|jalan|lokasi)\b/i;
 const LABEL_ALAMAT = /\b(alamat|jalan)\b/i;
-const LABEL_LUAS_TANAH = /\bluas\b.*\b(tanah|bumi)\b/i;
+const LABEL_TELEPON = /\b(telepon|telpon|telp|tlp|hp|handphone|ponsel|whatsapp|wa|kontak)\b/i;
+const LABEL_LUAS_TANAH =/\bluas\b.*\b(tanah|bumi)\b/i;
 const LABEL_LUAS_BANGUNAN = /\bluas\b.*\bbangunan\b/i;
 
 /**
  * Peran sebuah pertanyaan di daftar EPBB, atau null bila tidak dipakai:
- * nop, nama, nik, npwp, niknpwp, telepon, alamatWp, rtrwWp, wilayahWp,
- * letakOp, rtrwOp, wilayahOp, luas, luasTanah, luasBangunan.
+ * nop, nama, nik, npwp, niknpwp, telepon, teleponTeks, alamatWp, rtrwWp,
+ * wilayahWp, letakOp, rtrwOp, wilayahOp, luas, luasTanah, luasBangunan.
+ * Nomor telepon yang ditanyakan lewat pertanyaan teks / angka biasa (bukan
+ * tipe Telepon) dikenali dari labelnya.
  */
 function peranPertanyaan(q) {
   const label = q.label || "";
@@ -55,6 +58,7 @@ function peranPertanyaan(q) {
     case "number":
       if (epbb === "luas_tanah" || LABEL_LUAS_TANAH.test(label)) return "luasTanah";
       if (epbb === "luas_bangunan" || LABEL_LUAS_BANGUNAN.test(label)) return "luasBangunan";
+      if (LABEL_TELEPON.test(label)) return "teleponTeks";
       return null;
     case "text":
     case "paragraph":
@@ -62,6 +66,7 @@ function peranPertanyaan(q) {
       if (epbb === "letak_op" || epbb === "jalan_op") return "letakOp";
       if (epbb === "letak_sp" || epbb === "jalan_sp") return "alamatWp";
       if (epbb) return null;
+      if (LABEL_TELEPON.test(label)) return "teleponTeks";
       if (LABEL_LETAK_OP.test(label)) return "letakOp";
       if (LABEL_NAMA.test(label) && !LABEL_BUKAN_NAMA.test(label)) return "nama";
       if (LABEL_ALAMAT.test(label)) return "alamatWp";
@@ -102,6 +107,8 @@ function nilaiPeran(peran, v) {
           .map((r) => formatNomorTelepon(r.nomor))
           .join("; "),
       };
+    case "teleponTeks":
+      return { telepon: bersih(v) };
     case "luas":
       return { luasTanah: angka(objek(v).tanah), luasBangunan: angka(objek(v).bangunan) };
     case "luasTanah":
@@ -331,19 +338,20 @@ function alamatWpRingkas(o) {
 const KOLOM_PDF = [
   { judul: "No", lebar: 22, rata: "center", isi: (o, i) => String(i + 1) },
   { judul: "NOP", lebar: 94, isi: (o) => formatNop(o.nop) || "-" },
-  { judul: "Nama Wajib Pajak", lebar: 108, isi: (o) => o.nama },
+  { judul: "Nama Wajib Pajak", lebar: 96, isi: (o) => o.nama },
   { judul: "NIK", lebar: 76, isi: (o) => o.nik },
-  { judul: "Alamat Wajib Pajak", lebar: 142, isi: alamatWpRingkas },
-  { judul: "Letak Objek Pajak", lebar: 110, isi: (o) => o.letakOp },
+  { judul: "No. Telepon", lebar: 64, isi: (o) => o.telepon },
+  { judul: "Alamat Wajib Pajak", lebar: 120, isi: alamatWpRingkas },
+  { judul: "Letak Objek Pajak", lebar: 94, isi: (o) => o.letakOp },
   { judul: "RT/RW OP", lebar: 38, rata: "center", isi: (o) => rtRw(o.rtrwOp) },
-  { judul: "L. Tanah (m²)", lebar: 44, rata: "right", isi: (o) => groupNum(o.luasTanah ?? "") },
-  { judul: "L. Bangunan (m²)", lebar: 48, rata: "right", isi: (o) => groupNum(o.luasBangunan ?? "") },
+  { judul: "L. Tanah (m²)", lebar: 42, rata: "right", isi: (o) => groupNum(o.luasTanah ?? "") },
+  { judul: "L. Bgn (m²)", lebar: 44, rata: "right", isi: (o) => groupNum(o.luasBangunan ?? "") },
   {
     judul: "Keterangan",
-    lebar: 74,
+    lebar: 70,
     isi: (o) => [o.keterangan, o.kertasKerja && `Kertas kerja ${o.kertasKerja}`].filter(Boolean).join("; "),
   },
-  { judul: "Input", lebar: 30, rata: "center", isi: () => "" },
+  { judul: "Input", lebar: 26, rata: "center", isi: () => "" },
 ];
 
 const MARGIN = 28;
@@ -353,7 +361,7 @@ const HURUF = 7.5;
 /**
  * Buffer PDF: A4 mendatar, judul dan wilayah di atas, tabel dengan judul kolom
  * berulang tiap halaman, kolom "Input" kosong untuk dicentang petugas EPBB,
- * nomor halaman di bawah, dan tempat tanda tangan di akhir.
+ * dan nomor halaman di bawah.
  *
  * @param {object[]} daftar  hasil susunObjekEpbb
  * @param {{ kecamatan: string, kelurahan: string, dicetak: Date, timezone: string }} info
@@ -423,7 +431,6 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone })
 
   if (daftar.length === 0) {
     doc.font("Helvetica-Oblique").fontSize(9).text("Belum ada data PBB di kelurahan ini.", MARGIN, y + 8);
-    y = doc.y;
   }
 
   daftar.forEach((o, i) => {
@@ -434,25 +441,6 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone })
     }
     y = gambarBaris(isi, y, { latar: i % 2 ? "#F6F8F9" : null });
   });
-
-  // Tanda tangan.
-  const tinggiTtd = 80;
-  if (y + tinggiTtd > bawah) {
-    doc.addPage();
-    y = MARGIN;
-  }
-  y += 16;
-  const lebarTtd = 200;
-  const ttd = [
-    [MARGIN + 40, "Diperiksa oleh,"],
-    [MARGIN + lebarTotal - lebarTtd - 40, "Diinput ke EPBB oleh,"],
-  ];
-  doc.font("Helvetica").fontSize(8.5);
-  doc.text(`Banjarbaru, ${"_".repeat(24)}`, ttd[1][0], y, { width: lebarTtd, align: "center" });
-  for (const [x, peran] of ttd) {
-    doc.text(peran, x, y + 12, { width: lebarTtd, align: "center" });
-    doc.text(`(${"_".repeat(36)})`, x, y + 60, { width: lebarTtd, align: "center" });
-  }
 
   // Nomor halaman.
   const { start, count } = doc.bufferedPageRange();
