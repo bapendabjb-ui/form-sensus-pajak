@@ -474,7 +474,6 @@ function kePdf(daftar, { kecamatan, kelurahan, dicetak = new Date(), timezone, h
     ? "DAFTAR OBJEK PAJAK PBB-P2 YANG BERUBAH - HASIL SENSUS PAJAK"
     : "DAFTAR OBJEK PAJAK PBB-P2 HASIL SENSUS PAJAK";
   doc.font("Helvetica-Bold").fontSize(12).text(judul, { align: "center" });
-  if (!hanyaBerubah) doc.font("Helvetica").fontSize(9).text("untuk diinput ke EPBB (SISMIOP)", { align: "center" });
   doc.moveDown(0.6);
   const info = [
     ["Kelurahan", kelurahan],
