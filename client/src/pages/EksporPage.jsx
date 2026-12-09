@@ -13,7 +13,7 @@ import LoginAdmin from "../components/LoginAdmin.jsx";
  *     seluruh data semua formulir (satu baris per kertas kerja).
  *   - Per kecamatan / kelurahan objek pajak: semua formulir atau satu formulir.
  *   - Per petugas: data di kertas kerja yang timnya memuat petugas itu.
- *   - Petugas & tim per kelurahan: PDF rekap & rincian tim tiap kelurahan.
+ *   - Petugas & tim per kelurahan: PDF nama anggota tiap tim per kelurahan.
  *   - PBB untuk input EPBB: satu kelurahan, satu baris per NOP - Excel & PDF.
  *   - Laporan SPJ: satu baris per kertas kerja (tanggal, nomor, status, petugas,
  *     wilayah & RT/RW objek), mentah atau per wilayah - CSV & Excel saja.
@@ -389,10 +389,9 @@ function PanelPetugas({ unduhKe }) {
 }
 
 /**
- * Daftar petugas & tim per kelurahan (server/src/eksporTim.js): PDF untuk
- * dicetak - rekap per kelurahan, lalu tiap tim dengan anggotanya, jumlah
- * kertas kerja, tanggal sensus, dan RW. Kelurahan dari letak objek pajak,
- * sama dengan laporan SPJ.
+ * Daftar petugas & tim per kelurahan (server/src/eksporTim.js): PDF
+ * sederhana - per kelurahan, satu baris per tim berisi nama anggotanya.
+ * Kelurahan dari letak objek pajak, sama dengan laporan SPJ.
  */
 function PanelTim({ unduhKe }) {
   const toast = useToast();
@@ -452,7 +451,7 @@ function PanelTim({ unduhKe }) {
   return (
     <Panel
       title="Petugas & tim per kelurahan"
-      sub="PDF untuk dicetak: rekap jumlah tim, petugas, dan kertas kerja per kelurahan, lalu rincian tiap tim - nama & NIP anggota, penanggung jawab, jumlah kertas kerja, tanggal sensus, dan RW. Kelurahan menurut letak objek pajak (isian, atau titik koordinat di peta BPN)."
+      sub="PDF sederhana untuk dicetak: per kelurahan, satu baris per tim berisi nama anggotanya (penanggung jawab dulu). Kelurahan menurut letak objek pajak (isian, atau titik koordinat di peta BPN)."
     >
       <div className="fk-ekspor-isian">
         <span className="fk-q-name">Kecamatan</span>

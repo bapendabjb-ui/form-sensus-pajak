@@ -160,47 +160,17 @@ function tanggal(d, timeZone) {
   return pemecahTanggal.get(timeZone).format(new Date(d));
 }
 
-function rentangTanggal(t, timeZone) {
-  const a = tanggal(t.mulai, timeZone);
-  const b = tanggal(t.akhir, timeZone);
-  return a === b ? a : `${a} s.d. ${b}`;
-}
-
-const MARGIN = 28;
-const PAD = 3;
-const HURUF = 8;
-const GARIS = "#555";
-const LATAR_JUDUL = "#E2F1EF";
-const LATAR_SELANG = "#F6F8F9";
-
-/** Kolom tabel rincian (total 539 = A4 tegak dikurangi margin). `tim` = sel gabungan per tim. */
-const KOLOM_TIM = [
-  { judul: "Tim", lebar: 28, rata: "center", tim: true },
-  { judul: "Nama Petugas", lebar: 160 },
-  { judul: "NIP", lebar: 110 },
-  { judul: "Peran", lebar: 70 },
-  { judul: "Kertas Kerja", lebar: 46, rata: "center", tim: true },
-  { judul: "Tanggal Sensus", lebar: 75, rata: "center", tim: true },
-  { judul: "RW", lebar: 50, rata: "center", tim: true },
-];
-
-const KOLOM_REKAP = [
-  { judul: "No", lebar: 26, rata: "center" },
-  { judul: "Kecamatan", lebar: 125 },
-  { judul: "Kelurahan", lebar: 158 },
-  { judul: "Tim", lebar: 70, rata: "center" },
-  { judul: "Petugas", lebar: 70, rata: "center" },
-  { judul: "Kertas Kerja", lebar: 90, rata: "center" },
-];
-
-const lebarTotal = (kolom) => kolom.reduce((n, k) => n + k.lebar, 0);
+const MARGIN = 40;
+const LEBAR_NOMOR = 22;
 
 /**
- * Buffer PDF A4 tegak: judul, rekap per kelurahan (jumlah tim, petugas,
- * kertas kerja), lalu rincian tiap kelurahan - satu blok per tim berisi
- * anggotanya (nama, NIP, penanggung jawab / anggota) dengan jumlah kertas
- * kerja, rentang tanggal sensus, dan RW yang didatangi. Judul tabel berulang
- * di halaman berikutnya; satu tim tidak pernah terpotong antarhalaman.
+ * Buffer PDF A4 tegak, sederhana: per kelurahan judulnya, lalu satu baris per
+ * tim berisi nama anggotanya dipisah koma (penanggung jawab dulu), mis.
+ *
+ *   Kelurahan Loktabat Utara (Kec. Banjarbaru Utara)
+ *     1. Surya, Recky, Piya, Syahrian
+ *
+ * Kelurahan tanpa tim tidak dicantumkan.
  *
  * @param {object[]} kelompok  hasil susunTimPerKelurahan
  * @param {{ judulWilayah?: string, dicetak?: Date, timezone: string }} opsi
@@ -219,194 +189,42 @@ function kePdfTim(kelompok, { judulWilayah = "", dicetak = new Date(), timezone 
     doc.on("error", reject);
   });
 
+  const lebar = doc.page.width - MARGIN * 2;
   const bawah = () => doc.page.height - MARGIN - 14; // sisakan tempat nomor halaman
-  const font = (tebal = false, miring = false) =>
-    doc.font(tebal ? "Helvetica-Bold" : miring ? "Helvetica-Oblique" : "Helvetica").fontSize(HURUF);
-  const tinggiTeks = (s, lebar) => doc.heightOfString(s || " ", { width: lebar - PAD * 2 }) + PAD * 2;
 
-  const sel = (x, y, lebar, tinggi, teks, { rata = "left", tebal = false, latar = null, tengah = false } = {}) => {
-    if (latar) doc.rect(x, y, lebar, tinggi).fill(latar);
-    font(tebal);
-    doc.fillColor("#000");
-    const ty = tengah ? y + (tinggi - doc.heightOfString(teks || " ", { width: lebar - PAD * 2 })) / 2 : y + PAD;
-    if (teks) doc.text(teks, x + PAD, ty, { width: lebar - PAD * 2, align: rata });
-    doc.rect(x, y, lebar, tinggi).lineWidth(0.5).stroke(GARIS);
-  };
-
-  const judulTabel = (kolom, y) => {
-    font(true);
-    const t = Math.max(...kolom.map((k) => tinggiTeks(k.judul, k.lebar)));
-    let x = MARGIN;
-    for (const k of kolom) {
-      sel(x, y, k.lebar, t, k.judul, { rata: "center", tebal: true, latar: LATAR_JUDUL, tengah: true });
-      x += k.lebar;
-    }
-    return y + t;
-  };
-
-  // Kepala dokumen.
-  doc.font("Helvetica-Bold").fontSize(12).text("DAFTAR PETUGAS DAN TIM SENSUS PAJAK PER KELURAHAN", { align: "center" });
-  doc.moveDown(0.6);
-  const dalam = kelompok.filter((k) => !k.luar);
-  const r = ringkasTim(kelompok);
-  const info = [
-    ["Wilayah", judulWilayah || "Kota Banjarbaru"],
-    ["Jumlah", `${r.tim} tim, ${r.petugas} petugas, ${r.kertasKerja} kertas kerja berisi data di ${r.kelurahanBertim} dari ${r.kelurahan} kelurahan`],
-    ["Dicetak", tanggal(dicetak, timezone)],
-  ];
-  for (const [k, v] of info) {
-    const y = doc.y;
-    doc.font("Helvetica").fontSize(8.5).fillColor("#000").text(k, MARGIN, y, { width: 60 });
-    doc.text(`: ${v}`, MARGIN + 60, y, { width: lebarTotal(KOLOM_TIM) - 60 });
-  }
-  doc.moveDown(0.4);
+  doc.font("Helvetica-Bold").fontSize(13).text("DAFTAR PETUGAS DAN TIM PER KELURAHAN", { align: "center" });
   doc
-    .font("Helvetica-Oblique")
-    .fontSize(7.5)
+    .font("Helvetica")
+    .fontSize(9)
     .fillColor("#555")
-    .text(
-      "Kelurahan menurut letak objek pajak di kertas kerja (isian petugas, atau titik koordinat di peta BPN). Satu tim = susunan anggota yang sama; petugas yang ikut beberapa tim tercantum di tiap timnya. Kertas kerja yang belum berisi data tidak dihitung.",
-      MARGIN,
-      doc.y,
-      { width: lebarTotal(KOLOM_TIM) }
-    );
-  doc.moveDown(0.8);
+    .text(`${judulWilayah || "Kota Banjarbaru"} - dicetak ${tanggal(dicetak, timezone)}`, { align: "center" });
+  doc.fillColor("#000").moveDown(1.2);
 
-  // Rekap per kelurahan (lebih dari satu kelurahan saja).
-  if (kelompok.length > 1) {
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("REKAP PER KELURAHAN", MARGIN);
-    doc.moveDown(0.3);
-    let y = judulTabel(KOLOM_REKAP, doc.y);
-    const barisRekap = kelompok.map((k, i) => [
-      String(i + 1),
-      k.kecamatan || "-",
-      k.kelurahan,
-      String(k.jumlahTim),
-      String(k.jumlahPetugas),
-      String(k.jumlahKk),
-    ]);
-    if (dalam.length > 1) {
-      barisRekap.push(["", "", "Jumlah", String(r.tim), String(r.petugas), String(r.kertasKerja)]);
-    }
-    barisRekap.forEach((isi, i) => {
-      const jumlah = dalam.length > 1 && i === barisRekap.length - 1;
-      font(jumlah);
-      const t = Math.max(...KOLOM_REKAP.map((k, j) => tinggiTeks(isi[j], k.lebar)));
-      if (y + t > bawah()) {
-        doc.addPage();
-        y = judulTabel(KOLOM_REKAP, MARGIN);
-      }
-      let x = MARGIN;
-      KOLOM_REKAP.forEach((k, j) => {
-        sel(x, y, k.lebar, t, isi[j], {
-          rata: jumlah && j === 2 ? "right" : k.rata,
-          tebal: jumlah,
-          latar: jumlah ? LATAR_JUDUL : i % 2 ? LATAR_SELANG : null,
-        });
-        x += k.lebar;
-      });
-      y += t;
-    });
-    doc.x = MARGIN;
-    doc.y = y + 16;
+  const bertim = kelompok.filter((k) => k.tim.length > 0);
+  if (bertim.length === 0) {
+    doc.font("Helvetica-Oblique").fontSize(10).text("Belum ada tim yang mendata di wilayah ini.", MARGIN);
   }
 
-  // Rincian per kelurahan.
-  const lebar = lebarTotal(KOLOM_TIM);
-  const judulKelurahan = (k, lanjutan = false) => {
-    const nama = k.luar ? "Kelurahan belum diketahui / di luar Banjarbaru" : `Kel. ${k.kelurahan} - Kec. ${k.kecamatan}`;
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(10)
-      .fillColor("#000")
-      .text(`${nama}${lanjutan ? " (lanjutan)" : ""}`, MARGIN, doc.y, { width: lebar });
-    if (!lanjutan) {
-      doc
-        .font("Helvetica")
-        .fontSize(8)
-        .fillColor("#555")
-        .text(`${k.jumlahTim} tim · ${k.jumlahPetugas} petugas · ${k.jumlahKk} kertas kerja`, MARGIN, doc.y, {
-          width: lebar,
-        });
-    }
-    doc.fillColor("#000");
-    doc.moveDown(0.3);
-    return doc.y;
-  };
-
-  /** Tinggi tiap baris anggota satu tim, dengan baris terakhir dilebarkan bila sel gabungan lebih tinggi. */
-  const ukurTim = (isiAnggota, isiTim) => {
-    // Penanggung jawab dicetak tebal: diukur dengan huruf tebal juga.
-    const tinggi = isiAnggota.map((isi, n) => {
-      font(n === 0);
-      return Math.max(...KOLOM_TIM.map((k, j) => (k.tim ? 0 : tinggiTeks(isi[j], k.lebar))));
-    });
-    font();
-    const perlu = Math.max(...KOLOM_TIM.map((k, j) => (k.tim ? tinggiTeks(isiTim[j], k.lebar) : 0)));
-    const total = tinggi.reduce((n, t) => n + t, 0);
-    if (perlu > total) tinggi[tinggi.length - 1] += perlu - total;
-    return { tinggi, total: Math.max(total, perlu) };
-  };
-
-  kelompok.forEach((k) => {
-    // Judul kelurahan + judul tabel + tim pertama harus muat bersama.
-    const timPertama = k.tim[0];
-    const perluAwal = 50 + (timPertama ? timPertama.anggota.length * 14 + 10 : 16);
-    if (doc.y + perluAwal > bawah()) doc.addPage();
-
-    let y = judulKelurahan(k);
-    if (k.tim.length === 0) {
-      doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#555").text("Belum ada tim yang mendata di kelurahan ini.", MARGIN, y);
-      doc.fillColor("#000");
-      doc.moveDown(1.2);
-      return;
-    }
-    y = judulTabel(KOLOM_TIM, y);
+  for (const k of bertim) {
+    const judul = k.luar ? "Kelurahan belum diketahui / di luar Banjarbaru" : `Kelurahan ${k.kelurahan}`;
+    // Judul kelurahan tidak boleh sendirian di bawah halaman.
+    if (doc.y + 40 > bawah()) doc.addPage();
+    doc.font("Helvetica-Bold").fontSize(11).text(judul, MARGIN, doc.y, { width: lebar, continued: !k.luar });
+    if (!k.luar) doc.font("Helvetica").fontSize(9).fillColor("#555").text(`  (Kec. ${k.kecamatan})`);
+    doc.fillColor("#000").moveDown(0.3);
 
     k.tim.forEach((t, i) => {
-      const isiTim = KOLOM_TIM.map((kol) => {
-        if (kol.judul === "Tim") return String(i + 1);
-        if (kol.judul === "Kertas Kerja") return String(t.kertasKerja);
-        if (kol.judul === "Tanggal Sensus") return rentangTanggal(t, timezone);
-        if (kol.judul === "RW") return t.rw.join(", ") || "-";
-        return "";
-      });
-      const isiAnggota = t.anggota.map((p, n) =>
-        KOLOM_TIM.map((kol) => {
-          if (kol.judul === "Nama Petugas") return p.nama;
-          if (kol.judul === "NIP") return p.nip || "-";
-          if (kol.judul === "Peran") return n === 0 ? "Penanggung jawab" : "Anggota";
-          return "";
-        })
-      );
-      const { tinggi, total } = ukurTim(isiAnggota, isiTim);
-      if (y + total > bawah()) {
-        doc.addPage();
-        doc.y = MARGIN;
-        y = judulTabel(KOLOM_TIM, judulKelurahan(k, true));
-      }
-      const latar = i % 2 ? LATAR_SELANG : null;
-      // Sel gabungan per tim.
-      let x = MARGIN;
-      KOLOM_TIM.forEach((kol, j) => {
-        if (kol.tim) sel(x, y, kol.lebar, total, isiTim[j], { rata: kol.rata, latar, tengah: true });
-        x += kol.lebar;
-      });
-      // Satu baris per anggota.
-      let ya = y;
-      isiAnggota.forEach((isi, n) => {
-        let xa = MARGIN;
-        KOLOM_TIM.forEach((kol, j) => {
-          if (!kol.tim) sel(xa, ya, kol.lebar, tinggi[n], isi[j], { rata: kol.rata, latar, tebal: n === 0 && j === 1 });
-          xa += kol.lebar;
-        });
-        ya += tinggi[n];
-      });
-      y += total;
+      const nama = t.anggota.map((p) => p.nama).join(", ");
+      doc.font("Helvetica").fontSize(10);
+      const tinggi = doc.heightOfString(nama, { width: lebar - LEBAR_NOMOR * 2 });
+      if (doc.y + tinggi > bawah()) doc.addPage();
+      const y = doc.y;
+      doc.text(`${i + 1}.`, MARGIN + 8, y, { width: LEBAR_NOMOR - 4, align: "right" });
+      doc.text(nama, MARGIN + LEBAR_NOMOR + 8, y, { width: lebar - LEBAR_NOMOR * 2 });
+      doc.moveDown(0.2);
     });
-    doc.x = MARGIN;
-    doc.y = y + 16;
-  });
+    doc.moveDown(0.9);
+  }
 
   // Nomor halaman.
   const { start, count } = doc.bufferedPageRange();
@@ -418,7 +236,7 @@ function kePdfTim(kelompok, { judulWilayah = "", dicetak = new Date(), timezone 
       .font("Helvetica")
       .fontSize(7.5)
       .fillColor("#555")
-      .text(`Petugas & tim per kelurahan - Halaman ${p - start + 1} dari ${count}`, MARGIN, doc.page.height - MARGIN - 8, {
+      .text(`Halaman ${p - start + 1} dari ${count}`, MARGIN, doc.page.height - MARGIN + 10, {
         width: lebar,
         align: "right",
         lineBreak: false,

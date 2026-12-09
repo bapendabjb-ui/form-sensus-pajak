@@ -1794,12 +1794,12 @@ mengunduh, layar menampilkan jumlah kertas kerja & data, serta berapa kertas ker
 belum punya wilayah objek (tidak masuk ekspor wilayah mana pun).
 
 **Petugas & tim per kelurahan** (`server/src/eksporTim.js`, `GET /api/ekspor/tim/pdf`) - PDF A4
-tegak untuk dicetak: rekap jumlah tim, petugas, dan kertas kerja per kelurahan, lalu rincian tiap
-kelurahan, satu blok per tim (nama & NIP anggota, penanggung jawab / anggota, jumlah kertas kerja,
-rentang tanggal sensus, RW yang didatangi). Sumbernya baris laporan SPJ, jadi kelurahannya = letak
+tegak sederhana untuk dicetak: per kelurahan, satu baris per tim berisi nama anggotanya dipisah koma
+(penanggung jawab dulu), mis. "Kelurahan Loktabat Utara - 1. Surya, Recky, Piya, Syahrian".
+Kelurahan tanpa tim tidak dicantumkan. Sumbernya baris laporan SPJ, jadi kelurahannya = letak
 objek pajak dari isian atau dari peta BPN. Tim = susunan anggota yang sama persis; petugas yang ikut
 beberapa tim tercantum di tiap tim. Bisa dipersempit ke satu kecamatan / kelurahan; tanpa pilihan,
-kertas kerja yang kelurahannya belum diketahui dicantumkan di bagian akhir.
+tim yang kelurahannya belum diketahui dicantumkan di bagian akhir.
 
 **Laporan SPJ** (`server/src/eksporSpj.js`) punya susunan sendiri, tanpa isian formulir: satu baris
 per kertas kerja yang sudah berisi data, dengan kolom `Tanggal Sensus`, `Nomor Kertas Kerja`,
