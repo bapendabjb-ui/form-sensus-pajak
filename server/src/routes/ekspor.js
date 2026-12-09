@@ -23,6 +23,7 @@ const { susunObjekEpbb, perluUpdate, ringkasEpbb, kePdf, keXlsx } = require("../
 const { muatEntriEkspor } = require("../muatEkspor");
 const { pencariPersilEkspor, pencariWilayahPersil } = require("../persil");
 const { pertanyaanObjek, bacaPilihanWilayah, saringWilayah } = require("../eksporWilayah");
+const { susunTimPerKelurahan, ringkasTim, kePdfTim } = require("../eksporTim");
 const {
   bacaPilihanSpj,
   susunBarisSpj,
@@ -465,6 +466,60 @@ rutekanEkspor(router, "/spj/formulir", requireAdmin, dataEksporSpjFormulir, JENI
 
 /** GET /api/ekspor/spj/wilayah[/xlsx]?kecamatan=&kelurahan=&rw=&rt= */
 rutekanEkspor(router, "/spj/wilayah", requireAdmin, dataEksporSpjWilayah, JENIS_SPJ);
+
+/* ---------- petugas & tim per kelurahan ---------- */
+
+/*
+ * Tim petugas yang mendata di tiap kelurahan objek pajak, dari baris laporan
+ * SPJ (kelurahan dari isian atau peta BPN). Aturannya di src/eksporTim.js.
+ * Hanya PDF, untuk dicetak.
+ */
+
+/** ?kecamatan=&kelurahan= (keduanya boleh kosong) -> { pilihan, kelompok }. */
+async function muatTim(req) {
+  const pilihan = bacaPilihanSpj({ kecamatan: req.query.kecamatan, kelurahan: req.query.kelurahan });
+  if (!pilihan) throw badRequest("Pilihan wilayah tidak dikenal. Pilih kecamatan dulu, lalu kelurahan.");
+  return { pilihan, kelompok: susunTimPerKelurahan(await muatBarisSpj(), pilihan) };
+}
+
+/**
+ * GET /api/ekspor/tim/ringkas?kecamatan=&kelurahan=
+ *   -> { kelurahan, kelurahanBertim, tim, petugas, kertasKerja, tanpaKelurahan, tanpaData }
+ */
+router.get(
+  "/tim/ringkas",
+  requireAdmin,
+  wrap(async (req, res) => {
+    const [{ kelompok }, semuaKk, kkBerdata] = await Promise.all([
+      muatTim(req),
+      prisma.kertasKerja.count(),
+      prisma.entri.findMany({ distinct: ["kertasKerjaId"], select: { kertasKerjaId: true } }),
+    ]);
+    res.json({ ...ringkasTim(kelompok), tanpaData: semuaKk - kkBerdata.length });
+  })
+);
+
+/** GET /api/ekspor/tim/pdf?kecamatan=&kelurahan= */
+router.get(
+  "/tim/pdf",
+  requireAdmin,
+  wrap(async (req, res) => {
+    const { pilihan, kelompok } = await muatTim(req);
+    const { kecamatan, kelurahan } = pilihan;
+    const judulWilayah = kelurahan
+      ? `Kel. ${kelurahan.nama}, Kec. ${kecamatan.nama}`
+      : kecamatan
+        ? `Kec. ${kecamatan.nama}`
+        : "";
+    const pdf = await kePdfTim(kelompok, { judulWilayah, timezone: config.timezone });
+    const nama = ["petugas-tim-per-kelurahan", kecamatan && namaBerkas(kecamatan.nama), kelurahan && namaBerkas(kelurahan.nama)]
+      .filter(Boolean)
+      .join("-");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${nama}.pdf"`);
+    res.send(pdf);
+  })
+);
 
 /* ---------- daftar PBB untuk input EPBB ---------- */
 

@@ -494,6 +494,7 @@ Beberapa hal yang dikunci tes, supaya tidak diam-diam kembali rusak:
 | `kertasKerja.test.js`  | Batas paginasi daftar, serta pencarian & penyaringan yang pindah ke server |
 | `ekspor.test.js`       | Lokasi terekspor sebagai kolom latitude & longitude, utuh di Excel; semua jenis ekspor memberi urutan, *No. data*, dan isi baris yang sama; satu kolom nama & NIP per petugas; RT & RW dipecah |
 | `eksporSpj.test.js`    | Laporan SPJ: satu baris per kertas kerja, kolom petugas sebanyak tim terbesar, tanggal di zona waktu aplikasi & sebagai tanggal Excel, wilayah & RT/RW dari data pertama, urutan & saringan per wilayah, pilihan RW / RT; tanpa isian wilayah objek: titik koordinat objek lalu GPS (kantor / kasar dilewati) dipetakan ke kecamatan & kelurahan BPN berkode SISMIOP |
+| `eksporTim.test.js`    | Petugas & tim per kelurahan: anggota sama (urutan apa pun) = satu tim, penanggung jawab dari kertas kerja pertama, kelurahan dari kode atau nama, kelurahan tanpa tim tetap ikut, kertas kerja tanpa kelurahan / di luar Banjarbaru di kelompok terakhir, saringan kecamatan / kelurahan, PDF |
 | `eksporPeta.test.js`   | GeoJSON / KML: titik [bujur, lintang] dari kolom Lokasi, baris tanpa koordinat dihitung, kolom sama di setiap titik, teks KML di-escape |
 | `lapisanPeta.test.js`  | Lapisan GIS: berkas UTM / TM-3 ditolak, koordinat dibulatkan, batas ukuran isi                |
 | `lokasiSaya.test.js`   | Titik biru "Lokasi saya": posisi cache browser ditolak, pembacaan terbaru diikuti (lonjakan kasar dari jaringan diabaikan), peta dipusatkan ulang saat GPS mengunci atau perangkat berpindah |
@@ -1791,6 +1792,14 @@ data tanpa pertanyaan wilayah objek (mis. Identitas Wajib Pajak) ikut bila kerta
 yang objeknya di wilayah itu; data yang objeknya sendiri di kelurahan lain tidak ikut. Sebelum
 mengunduh, layar menampilkan jumlah kertas kerja & data, serta berapa kertas kerja berisi data yang
 belum punya wilayah objek (tidak masuk ekspor wilayah mana pun).
+
+**Petugas & tim per kelurahan** (`server/src/eksporTim.js`, `GET /api/ekspor/tim/pdf`) - PDF A4
+tegak untuk dicetak: rekap jumlah tim, petugas, dan kertas kerja per kelurahan, lalu rincian tiap
+kelurahan, satu blok per tim (nama & NIP anggota, penanggung jawab / anggota, jumlah kertas kerja,
+rentang tanggal sensus, RW yang didatangi). Sumbernya baris laporan SPJ, jadi kelurahannya = letak
+objek pajak dari isian atau dari peta BPN. Tim = susunan anggota yang sama persis; petugas yang ikut
+beberapa tim tercantum di tiap tim. Bisa dipersempit ke satu kecamatan / kelurahan; tanpa pilihan,
+kertas kerja yang kelurahannya belum diketahui dicantumkan di bagian akhir.
 
 **Laporan SPJ** (`server/src/eksporSpj.js`) punya susunan sendiri, tanpa isian formulir: satu baris
 per kertas kerja yang sudah berisi data, dengan kolom `Tanggal Sensus`, `Nomor Kertas Kerja`,

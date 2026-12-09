@@ -560,6 +560,18 @@ export const unduhEpbb = (kecamatan, kelurahan, jenis = "xlsx", hanyaBerubah = f
 };
 
 /**
+ * Sebelum unduh daftar petugas & tim per kelurahan (kecamatan & kelurahan boleh
+ * kosong = semua): { kelurahan, kelurahanBertim, tim, petugas, kertasKerja,
+ * tanpaKelurahan, tanpaData }. Khusus admin.
+ */
+export const ringkasTim = (kecamatan, kelurahan) =>
+  request(`/ekspor/tim/ringkas?${querySpj({ kecamatan, kelurahan })}`);
+
+/** Unduh PDF daftar petugas & tim per kelurahan. */
+export const unduhTim = (kecamatan, kelurahan) =>
+  unduhBerkas(`/ekspor/tim/pdf?${querySpj({ kecamatan, kelurahan })}`, "petugas-tim-per-kelurahan.pdf");
+
+/**
  * ?kecamatan=&kelurahan=&rw=&rt= untuk laporan SPJ per wilayah - kode SISMIOP
  * dan RT/RW 3 digit; semuanya boleh kosong (= semua), tetapi bertingkat.
  */

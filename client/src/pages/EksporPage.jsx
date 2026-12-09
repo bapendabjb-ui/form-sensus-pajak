@@ -13,6 +13,7 @@ import LoginAdmin from "../components/LoginAdmin.jsx";
  *     seluruh data semua formulir (satu baris per kertas kerja).
  *   - Per kecamatan / kelurahan objek pajak: semua formulir atau satu formulir.
  *   - Per petugas: data di kertas kerja yang timnya memuat petugas itu.
+ *   - Petugas & tim per kelurahan: PDF rekap & rincian tim tiap kelurahan.
  *   - PBB untuk input EPBB: satu kelurahan, satu baris per NOP - Excel & PDF.
  *   - Laporan SPJ: satu baris per kertas kerja (tanggal, nomor, status, petugas,
  *     wilayah & RT/RW objek), mentah atau per wilayah - CSV & Excel saja.
@@ -387,7 +388,106 @@ function PanelPetugas({ unduhKe }) {
   );
 }
 
-const FORMAT_SPJ_MENTAH = "Mentah — urut nomor kertas kerja";
+/**
+ * Daftar petugas & tim per kelurahan (server/src/eksporTim.js): PDF untuk
+ * dicetak - rekap per kelurahan, lalu tiap tim dengan anggotanya, jumlah
+ * kertas kerja, tanggal sensus, dan RW. Kelurahan dari letak objek pajak,
+ * sama dengan laporan SPJ.
+ */
+function PanelTim({ unduhKe }) {
+  const toast = useToast();
+  const [wilayah, setWilayah] = useState([]);
+  const [kecKode, setKecKode] = useState(null); // null = semua kecamatan
+  const [kelKode, setKelKode] = useState(null); // null = semua kelurahan
+  const [ringkas, setRingkas] = useState(null);
+  const [memuat, setMemuat] = useState(true);
+  const [sibuk, setSibuk] = useState(false);
+
+  useEffect(() => {
+    api.getWilayah().then(setWilayah).catch((e) => toast(e.message, true));
+  }, [toast]);
+
+  useEffect(() => {
+    let batal = false;
+    setMemuat(true);
+    api
+      .ringkasTim(kecKode, kelKode)
+      .then((r) => !batal && setRingkas(r))
+      .catch((e) => {
+        if (batal) return;
+        setRingkas(null);
+        toast(e.message, true);
+      })
+      .finally(() => !batal && setMemuat(false));
+    return () => {
+      batal = true;
+    };
+  }, [kecKode, kelKode, toast]);
+
+  const kec = wilayah.find((k) => k.kode === kecKode) || null;
+  const kel = kec?.kelurahan.find((l) => l.kode === kelKode) || null;
+  const siap = Boolean(ringkas) && !memuat;
+
+  const unduh = async () => {
+    setSibuk(true);
+    try {
+      await unduhKe(api.unduhTim(kecKode, kelKode));
+    } finally {
+      setSibuk(false);
+    }
+  };
+
+  let hint = "";
+  if (ringkas) {
+    hint =
+      ringkas.tim === 0
+        ? "Belum ada tim yang mendata di wilayah ini."
+        : `${formatAngka(ringkas.tim)} tim · ${formatAngka(ringkas.petugas)} petugas · ${formatAngka(ringkas.kertasKerja)} kertas kerja di ${formatAngka(ringkas.kelurahanBertim)} dari ${formatAngka(ringkas.kelurahan)} kelurahan.`;
+    if (!kecKode && ringkas.tanpaKelurahan > 0)
+      hint += ` ${formatAngka(ringkas.tanpaKelurahan)} kertas kerja belum diketahui kelurahannya (atau di luar Banjarbaru), dicantumkan di bagian akhir.`;
+    if (ringkas.tanpaData > 0)
+      hint += ` ${formatAngka(ringkas.tanpaData)} kertas kerja belum berisi data, jadi tidak dihitung.`;
+  }
+
+  return (
+    <Panel
+      title="Petugas & tim per kelurahan"
+      sub="PDF untuk dicetak: rekap jumlah tim, petugas, dan kertas kerja per kelurahan, lalu rincian tiap tim - nama & NIP anggota, penanggung jawab, jumlah kertas kerja, tanggal sensus, dan RW. Kelurahan menurut letak objek pajak (isian, atau titik koordinat di peta BPN)."
+    >
+      <div className="fk-ekspor-isian">
+        <span className="fk-q-name">Kecamatan</span>
+        <CustomSelect
+          value={kec?.nama || SEMUA_KECAMATAN}
+          options={[SEMUA_KECAMATAN, ...wilayah.map((k) => k.nama)]}
+          title="Pilih kecamatan"
+          onChange={(nama) => {
+            setKecKode(wilayah.find((k) => k.nama === nama)?.kode ?? null);
+            setKelKode(null);
+          }}
+        />
+
+        <span className="fk-q-name">Kelurahan</span>
+        <CustomSelect
+          value={kel?.nama || SEMUA_KELURAHAN}
+          options={[SEMUA_KELURAHAN, ...(kec?.kelurahan.map((l) => l.nama) || [])]}
+          title="Pilih kelurahan"
+          disabled={!kec}
+          onChange={(nama) => setKelKode(kec?.kelurahan.find((l) => l.nama === nama)?.kode ?? null)}
+        />
+
+        {hint && <span className="fk-hint-kecil">{hint}</span>}
+      </div>
+
+      <div className="fk-ekspor-aksi">
+        <button type="button" className="fk-btn" onClick={unduh} disabled={!siap || sibuk}>
+          {sibuk ? "Menyiapkan..." : "Unduh PDF"}
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+const FORMAT_SPJ_MENTAH ="Mentah — urut nomor kertas kerja";
 const FORMAT_SPJ_WILAYAH = "Per wilayah — urut kecamatan, kelurahan, RW, RT";
 const FORMAT_SPJ_FORMULIR = "Dengan seluruh isian formulir — urut nomor kertas kerja";
 const SEMUA_KECAMATAN = "Semua kecamatan";
@@ -878,6 +978,8 @@ export default function EksporPage({ admin, onAuthChanged }) {
       <PanelWilayah unduhKe={unduhKe} />
 
       <PanelPetugas unduhKe={unduhKe} />
+
+      <PanelTim unduhKe={unduhKe} />
 
       <PanelSpj unduhKe={unduhKe} />
 
