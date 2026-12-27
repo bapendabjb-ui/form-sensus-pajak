@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cekNop, cariNop } from "../api.js";
-import { formatNik, formatNop, hanyaDigit, PANJANG_NIK } from "../lib/format.js";
+import { formatNik, formatNop, hanyaDigit, PANJANG_NIK, PANJANG_NOP } from "../lib/format.js";
 import { buangEntriSementara } from "../lib/router.js";
 import { useLayarTerlihat } from "../lib/useLayarTerlihat.js";
 import { useMobile } from "../lib/useMobile.js";
@@ -11,6 +11,11 @@ const formatLuas = (n) => `${Number(n || 0).toLocaleString("id-ID", { maximumFra
 
 /** Samakan dengan CARI_MIN_HURUF di server/src/epbb.js. */
 const CARI_MIN_HURUF = 3;
+/** NOP lengkap yang diketik di kolom nama (boleh bertitik/berstrip); null bila bukan NOP. */
+const bacaNop = (s) => {
+  const digit = s.replace(/[\s.-]/g, "");
+  return /^\d+$/.test(digit) && digit.length === PANJANG_NOP ? digit : null;
+};
 const huruf = (s) => s.replace(/[^a-z0-9]/gi, "").length;
 
 /**
@@ -263,6 +268,13 @@ function CariNop({ hidden, onPilih, onClose }) {
     if (!siap || hasil.status === "memuat") return;
     // Tutup keyboard HP supaya hasilnya terlihat.
     document.activeElement?.blur();
+    // Petugas mengetik NOP, bukan nama: langsung tampilkan objeknya.
+    const nop = bacaNop(kunci.nama);
+    if (nop) {
+      setHasil({ status: "awal" });
+      onPilih(nop);
+      return;
+    }
     const dicari = { ...kunci };
     setHasil({ status: "memuat" });
     try {
@@ -306,7 +318,7 @@ function CariNop({ hidden, onPilih, onClose }) {
             className="fk-input"
             value={kunci.nama}
             onChange={ubah("nama")}
-            placeholder="Mis. Siti Aminah"
+            placeholder="Mis. Siti Aminah, atau NOP 18 digit"
             autoComplete="off"
             enterKeyHint="search"
             maxLength={60}

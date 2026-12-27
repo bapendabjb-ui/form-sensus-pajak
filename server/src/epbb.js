@@ -142,10 +142,18 @@ async function minta(url) {
   return { res, body, teks };
 }
 
-/** Balasan bukan JSON = bukan dari api/Nop.php: URL salah (halaman lain) atau PHP/Oracle error. */
+/**
+ * Balasan bukan JSON = bukan dari api/Nop.php: URL salah (halaman lain) atau PHP/Oracle error.
+ * EPBB menyambung ke Oracle sebelum menjalankan controller; bila gagal, setiap alamatnya membalas
+ * halaman galat PHP dengan HTTP 200, jadi kode ORA-xxxxx diperiksa lebih dulu daripada status.
+ */
 function galatBukanJson(res, teks, url) {
   const cuplikan = teks.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
   console.error(`[Sensus Pajak] EPBB membalas ${res.status} bukan JSON - ${alamatAman(url)}:`, cuplikan);
+  const ora = /\bORA-\d{5}\b/.exec(teks);
+  if (ora) {
+    return new ApiError(502, `EPBB sedang gangguan: database Oracle-nya bermasalah. Hubungi admin EPBB. (${ora[0]})`);
+  }
   return new ApiError(
     502,
     res.ok

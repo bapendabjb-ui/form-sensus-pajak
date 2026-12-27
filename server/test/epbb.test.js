@@ -196,6 +196,18 @@ test("cariNop: EPBB yang belum diperbarui dan kata kunci yang ditolak", async ()
   });
 });
 
+test("halaman galat Oracle (HTTP 200) tidak dilaporkan sebagai alamat API yang salah", async () => {
+  const body = "<b>Warning</b>: oci_connect(): ORA-12514: Cannot connect to database. in config.php on line 8";
+  await denganEpbb({ body }, async () => {
+    const harap = { status: 502, message: /Oracle.*ORA-12514/ };
+    await assert.rejects(cariNop({ nama: "siti", nik: "", letak: "" }), harap);
+    await assert.rejects(cekNop("637201000300100010"), harap);
+  });
+  await denganEpbb({ body: "<html>Login</html>" }, async () => {
+    await assert.rejects(cariNop({ nama: "siti", nik: "", letak: "" }), { status: 502, message: /bukan API cek NOP/ });
+  });
+});
+
 test("cekNop tetap membaca balasan EPBB seperti sebelumnya", async () => {
   const body = {
     status: "ok",

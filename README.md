@@ -1124,7 +1124,8 @@ pencarian:
 
 1. Isi satu atau lebih: **Nama wajib pajak**, **NIK**, **Letak objek** (jalan, kelurahan, atau
    kecamatan). Semua yang diisi harus cocok. Nama dan letak dicocokkan per kata: `siti aminah`
-   menemukan `HJ. SITI NUR AMINAH`. NIK harus persis 16 digit.
+   menemukan `HJ. SITI NUR AMINAH`. NIK harus persis 16 digit. NOP 18 digit yang diketik di kolom
+   nama langsung dibuka sebagai NOP.
 2. Hasilnya tampil 50 objek per halaman, urut nama WP. Tiap objek berisi nama, NOP, jalan, lalu
    dua baris berlabel: **RT/RW, luas tanah, luas bangunan**, lalu **kelurahan, kecamatan**.
    Tombol **Lihat lebih banyak** menambahkan 50 berikutnya ke bawah daftar. Satu pencarian dibatasi
@@ -1158,6 +1159,10 @@ browser ──GET /api/nop/cari?nama&nik&letak──▶ server ──GET {EPBB_A
   (`CARI_MAKS_TOTAL` di `server/src/epbb.js`).
 - EPBB yang belum diperbarui (berkas `Nop.php` lama) membalas pencarian dengan halaman login.
   Petugas mendapat pesan *Pencarian NOP belum tersedia di EPBB*, sedangkan cek NOP tetap berjalan.
+
+- Pesan *EPBB sedang gangguan: database Oracle-nya bermasalah (ORA-…)* berarti EPBB sendiri tidak bisa
+  memakai Oracle; `EPBB_API_URL` tidak perlu diubah. Mis. `ORA-12514` = database belum terdaftar di
+  listener (biasanya belum menyala).
 
 ### Integrasi NIB dan NOP
 
