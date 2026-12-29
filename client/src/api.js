@@ -37,14 +37,22 @@ try {
   profil = null;
 }
 
-/** Peran dari isi token. Hanya untuk tampilan; keabsahannya tetap diperiksa server. */
-function peranToken(t) {
+/** Isi token, {} bila tidak terbaca. Hanya untuk klien; keabsahannya tetap diperiksa server. */
+function isiToken(t) {
   try {
-    const isi = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return isi.role || "";
+    return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) || {};
   } catch {
-    return "";
+    return {};
   }
+}
+
+const peranToken = (t) => isiToken(t).role || "";
+
+/** Apakah kedua token milik akun yang sama? */
+function akunSama(a, b) {
+  const x = isiToken(a);
+  const y = isiToken(b);
+  return Boolean(x.role) && x.role === y.role && x.sub === y.sub;
 }
 
 const pendengar = new Set();
@@ -87,11 +95,33 @@ function simpanSesi(tokenBaru, profilBaru) {
   umumkan();
 }
 
-/** Ganti token tanpa mengubah siapa yang masuk (perpanjangan sesi, ganti password). */
-function gantiToken(baru) {
-  if (!baru || !token) return;
+/**
+ * Simpan perpanjangan sesi (header X-Token-Baru) untuk token `lama`. Diabaikan
+ * bila sesinya sudah berganti selagi permintaan berjalan, dan tidak menimpa
+ * token tersimpan milik login yang lebih baru di tab lain.
+ */
+function perpanjangToken(baru, lama) {
+  if (!baru || !lama || token !== lama) return;
   token = baru;
-  tulisSimpanan(TOKEN_KEY, token);
+  if (bacaSimpanan(TOKEN_KEY) === lama) tulisSimpanan(TOKEN_KEY, token);
+}
+
+/**
+ * Pakai sesi yang tersimpan di perangkat bila berbeda dari token di halaman ini:
+ * petugas sudah login ulang di tab lain (atau di aplikasi yang dipasang dari
+ * browser yang sama). Mengembalikan true bila ada.
+ */
+function pakaiSesiTersimpan() {
+  const tersimpan = bacaSimpanan(TOKEN_KEY);
+  if (!tersimpan || tersimpan === token) return false;
+  let p = null;
+  try {
+    p = JSON.parse(bacaSimpanan(PROFIL_KEY) || "null");
+  } catch {
+    /* profil rusak - perannya dibaca dari token */
+  }
+  simpanSesi(tersimpan, p);
+  return true;
 }
 
 export const clearToken = () => simpanSesi("", null);
@@ -115,22 +145,6 @@ function tandaiPerluMasuk() {
   for (const fn of pendengarMasuk) fn(true);
 }
 
-/** Header Authorization, bila ada sesi. */
-const kepalaToken = () => (token ? { Authorization: `Bearer ${token}` } : {});
-
-/**
- * Pemeriksaan bersama untuk setiap jawaban server:
- *  - X-Token-Baru: server memperpanjang sesi petugas; simpan token penggantinya.
- *  - 401 untuk token yang terkirim = sesinya sudah tidak berlaku; buang.
- *  - 401 dengan perluMasuk = login diwajibkan; aplikasi menampilkan layar masuk.
- */
-function periksaJawaban(res, data, tokenTerkirim) {
-  gantiToken(res.headers.get("X-Token-Baru"));
-  if (res.status !== 401) return;
-  if (tokenTerkirim) clearToken();
-  if (data && data.perluMasuk) tandaiPerluMasuk();
-}
-
 /** Error API dengan status & detail dari server. */
 export class ApiError extends Error {
   constructor(status, message, data) {
@@ -141,36 +155,57 @@ export class ApiError extends Error {
 }
 
 /**
+ * Kirim satu permintaan beserta token sesi, lalu periksa jawabannya:
+ *  - X-Token-Baru: server memperpanjang sesi petugas; simpan token penggantinya.
+ *  - 401 = token yang TERKIRIM tidak berlaku. Sesi hanya dibuang bila token itu
+ *    masih yang dipakai. Bila petugas sudah login ulang selagi permintaan
+ *    berjalan atau di tab lain, permintaan diulang sekali dengan token barunya -
+ *    aman, karena yang ditolak 401 belum dikerjakan server. Akun yang berbeda
+ *    tidak diulang, supaya data tidak tercatat atas nama orang lain.
+ *  - 401 dengan perluMasuk = login diwajibkan; aplikasi menampilkan layar masuk.
+ *
  * `tanpaToken`: hanya untuk login, supaya password yang salah (401) tidak
- * mengeluarkan sesi yang sedang berjalan. Opsi `auth` lama tidak lagi berpengaruh:
- * token selalu dikirim bila ada.
+ * mengeluarkan sesi yang sedang berjalan.
  */
-async function request(path, { method = "GET", body, tanpaToken = false } = {}) {
-  const headers = tanpaToken ? {} : kepalaToken();
-  const tokenTerkirim = Boolean(headers.Authorization);
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-
+async function kirim(path, { headers = {}, tanpaToken = false, ...opsi } = {}, bolehUlang = true) {
+  const terkirim = tanpaToken ? "" : token;
   let res;
   try {
     res = await fetch(BASE + path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...opsi,
+      headers: { ...headers, ...(terkirim ? { Authorization: `Bearer ${terkirim}` } : {}) },
     });
   } catch {
     throw new ApiError(0, "Tidak dapat menghubungi server. Periksa koneksi Anda.");
   }
 
-  if (res.status === 204) {
-    periksaJawaban(res, null, tokenTerkirim);
-    return null;
+  perpanjangToken(res.headers.get("X-Token-Baru"), terkirim);
+  if (res.status !== 401 || tanpaToken) return res;
+
+  if (terkirim && token === terkirim && !pakaiSesiTersimpan()) clearToken();
+  if (bolehUlang && terkirim && token !== terkirim && akunSama(token, terkirim)) {
+    return kirim(path, { headers, ...opsi }, false);
   }
+  if (!token) {
+    const data = await res.clone().json().catch(() => null);
+    if (data && data.perluMasuk) tandaiPerluMasuk();
+  }
+  return res;
+}
+
+/** Permintaan JSON biasa. Opsi `auth` lama tidak berpengaruh: token selalu dikirim bila ada. */
+async function request(path, { method = "GET", body, tanpaToken = false } = {}) {
+  const res = await kirim(path, {
+    method,
+    tanpaToken,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return null;
 
   const tipe = res.headers.get("content-type") || "";
   // application/json, dan turunannya seperti application/geo+json (lapisan peta).
   const data = /[/+]json\b/.test(tipe) ? await res.json().catch(() => ({})) : await res.text();
-
-  periksaJawaban(res, data, tokenTerkirim);
 
   if (!res.ok) {
     const pesan = (data && data.error) || `Permintaan gagal (${res.status}).`;
@@ -203,7 +238,7 @@ export async function login(username, password) {
  */
 export async function gantiPassword(passwordLama, passwordBaru) {
   const data = await request("/auth/password", { method: "PUT", body: { passwordLama, passwordBaru } });
-  if (data && data.token) gantiToken(data.token);
+  if (data && data.token) simpanSesi(data.token, profil);
   return data;
 }
 
@@ -218,9 +253,11 @@ export async function gantiPassword(passwordLama, passwordBaru) {
  */
 export async function cekSesi() {
   if (!token) return null;
+  const awal = token;
   try {
     const data = await request("/auth/me");
-    if (data && data.role) simpanSesi(token, profilDari(data));
+    // Akun lain bisa saja masuk selagi menunggu; profil ini bukan miliknya.
+    if (data && data.role && akunSama(token, awal)) simpanSesi(token, profilDari(data));
   } catch {
     /* 401 sudah ditangani request(); galat lain dibiarkan */
   }
@@ -253,16 +290,9 @@ export async function imporPetugas(file) {
   const data = new FormData();
   data.append("berkas", file, file.name || "petugas.xlsx");
 
-  const headers = kepalaToken();
-  let res;
-  try {
-    res = await fetch(`${BASE}/petugas/impor`, { method: "POST", headers, body: data });
-  } catch {
-    throw new ApiError(0, "Tidak dapat menghubungi server. Periksa koneksi Anda.");
-  }
+  const res = await kirim("/petugas/impor", { method: "POST", body: data });
 
   const body = await res.json().catch(() => ({}));
-  periksaJawaban(res, body, Boolean(headers.Authorization));
   if (res.status === 401) throw new ApiError(401, "Sesi sudah berakhir. Silakan login kembali.", body);
   if (!res.ok) throw new ApiError(res.status, body.error || `Impor gagal (${res.status}).`, body);
   return body;
@@ -420,15 +450,8 @@ export async function uploadFoto(file) {
   const data = new FormData();
   data.append("berkas", file, file.name || "foto.jpg");
 
-  const headers = kepalaToken();
-  let res;
-  try {
-    res = await fetch(`${BASE}/foto`, { method: "POST", headers, body: data });
-  } catch {
-    throw new ApiError(0, "Tidak dapat menghubungi server. Periksa koneksi Anda.");
-  }
+  const res = await kirim("/foto", { method: "POST", body: data });
   const body = await res.json().catch(() => ({}));
-  periksaJawaban(res, body, Boolean(headers.Authorization));
   if (!res.ok) throw new ApiError(res.status, body.error || `Unggah foto gagal (${res.status}).`, body);
   return body;
 }
@@ -444,22 +467,14 @@ export async function uploadFoto(file) {
  * header jawaban, untuk unduhan yang membawa keterangan tambahan.
  */
 async function unduhBerkas(path, namaCadangan, { method = "GET" } = {}) {
-  const headers = kepalaToken();
-  let res;
-  try {
-    res = await fetch(BASE + path, { method, headers });
-  } catch {
-    throw new ApiError(0, "Tidak dapat menghubungi server. Periksa koneksi Anda.");
-  }
+  const res = await kirim(path, { method });
 
   if (!res.ok) {
     // Galat dikirim sebagai JSON, bukan berkas.
     const data = await res.json().catch(() => ({}));
-    periksaJawaban(res, data, Boolean(headers.Authorization));
     if (res.status === 401) throw new ApiError(401, "Sesi sudah berakhir. Silakan login kembali.", data);
     throw new ApiError(res.status, data.error || `Unduhan gagal (${res.status}).`, data);
   }
-  periksaJawaban(res, null, Boolean(headers.Authorization));
 
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
@@ -686,15 +701,8 @@ export async function unggahLapisan(file, { nama = "", warna = "", tampil = true
   data.append("tampil", tampil ? "true" : "false");
   data.append("berkas", file, file.name || "lapisan.geojson");
 
-  const headers = kepalaToken();
-  let res;
-  try {
-    res = await fetch(`${BASE}/lapisan`, { method: "POST", headers, body: data });
-  } catch {
-    throw new ApiError(0, "Tidak dapat menghubungi server. Periksa koneksi Anda.");
-  }
+  const res = await kirim("/lapisan", { method: "POST", body: data });
   const body = await res.json().catch(() => ({}));
-  periksaJawaban(res, body, Boolean(headers.Authorization));
   if (res.status === 413) {
     // Ditolak proxy web server (Nginx client_max_body_size) sebelum sampai ke aplikasi.
     throw new ApiError(413, "Berkas melebihi batas unggah server web. Perkecil berkasnya atau minta batas unggah Nginx dinaikkan.");
